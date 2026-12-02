@@ -1,22 +1,12 @@
 from tkinter import messagebox
 
 import customtkinter as ctk
-from psycopg2 import Error as DatabaseError
 
 from ui import theme
 
 
 def show_error(parent, error):
-    if isinstance(error, DatabaseError):
-        code = error.pgcode
-        text = {
-            '23505': 'Такий email або номер кімнати вже існує.',
-            '23514': 'Перевірте формат і допустимі значення полів, зокрема email.',
-            '23503': 'Запис пов’язаний з іншими даними. Оновіть сторінку.',
-        }.get(code, 'Помилка бази даних. Перевірте підключення й оновлення схеми за інструкцією в README.')
-    else:
-        text = str(error)
-    messagebox.showerror('DormHub', text, parent=parent)
+    messagebox.showerror('DormHub', str(error), parent=parent)
 
 
 class DataPage(ctk.CTkScrollableFrame):
@@ -33,7 +23,7 @@ class DataPage(ctk.CTkScrollableFrame):
     def guard(self, action):
         try:
             action()
-        except (ValueError, RuntimeError, PermissionError, DatabaseError) as error:
+        except (ValueError, RuntimeError, PermissionError) as error:
             show_error(self, error)
 
     def clear(self, title):
@@ -92,12 +82,12 @@ class Form(ctk.CTkToplevel):
                   for key, w in self.fields.items()}
         try:
             self.on_save(values)
-        except (ValueError, RuntimeError, PermissionError, DatabaseError) as error:
+        except (ValueError, RuntimeError, PermissionError) as error:
             show_error(self, error)
             return
         self.destroy()
         if self.on_saved:
             try:
                 self.on_saved()
-            except (ValueError, RuntimeError, PermissionError, DatabaseError) as error:
+            except (ValueError, RuntimeError, PermissionError) as error:
                 show_error(self.page, error)

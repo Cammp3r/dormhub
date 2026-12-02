@@ -1,87 +1,11 @@
 import customtkinter as ctk
-from psycopg2 import Error as DatabaseError
 from data import repository as repo
 from ui import theme
 from ui.module_a.profile import ProfilePage
-from ui.module_a.room import RoomPage
-from ui.module_b.chats import ChatsPage
-from ui.module_c.parking import ParkingPage
-from ui.module_c.announcements import AnnouncementsPage
-from ui.module_c.requests_page import RequestsPage
-from ui.admin import AdminPage
 from ui.forms import show_error
 
 
-class VacanciesPage(ctk.CTkScrollableFrame):
-    title = "Вакансії"
-
-    def __init__(self, master, user=None):
-        super().__init__(master, fg_color="transparent")
-        self.user = user
-        self.render()
-
-    def render(self):
-        for widget in self.winfo_children():
-            widget.destroy()
-        theme.page_title(self, "Вакансії")
-        vacancies = repo.get_vacancies()
-        student = repo.get_student_for_user(self.user["user_id"]) if self.user else None
-        applications = (
-            repo.get_applications(student["student_id"])
-            if student else []
-        )
-        applications_by_vacancy = {
-            application["vacancy_id"]: application
-            for application in applications
-        }
-        if not vacancies:
-            ctk.CTkLabel(self, text='Вакансій у базі поки немає.', text_color=theme.MUTED).pack(anchor='w', padx=24)
-        for vacancy in vacancies:
-            row = theme.card(self, pady=4)
-            ctk.CTkLabel(
-                row,
-                text=vacancy["job_name"],
-                font=theme.font(15, bold=True),
-                anchor="w",
-            ).pack(fill="x", padx=16, pady=(12, 2))
-            ctk.CTkLabel(
-                row, text=vacancy["company_name"], text_color=theme.MUTED, anchor="w"
-            ).pack(fill="x", padx=16, pady=(0, 12))
-            application = applications_by_vacancy.get(vacancy["vacancy_id"])
-            if not student:
-                status = "Відгукуватися на вакансії можуть лише мешканці"
-            else:
-                status = application["status"] if application else "Ви ще не подавали заявку"
-            ctk.CTkLabel(
-                row,
-                text=f"Моя заявка: {status}" if student else status,
-                text_color=theme.MUTED,
-                anchor="w",
-            ).pack(fill="x", padx=16, pady=(0, 12))
-            if student and not application:
-                ctk.CTkButton(
-                    row,
-                    text="Відгукнутися",
-                    command=lambda vacancy_id=vacancy["vacancy_id"]: self.apply(vacancy_id),
-                ).pack(anchor="e", padx=16, pady=(0, 12))
-
-    def apply(self, vacancy_id):
-        try:
-            repo.apply_for_vacancy(vacancy_id)
-            self.render()
-        except (ValueError, RuntimeError, PermissionError, DatabaseError) as error:
-            show_error(self, error)
-
-
-PAGES = [
-    ("Чати", ChatsPage),
-    ("Оголошення", AnnouncementsPage),
-    ("Мої звернення", RequestsPage),
-    ("Вакансії", VacanciesPage),
-    ("Паркінг", ParkingPage),
-    ("Моя кімната", RoomPage),
-    ("Профіль", ProfilePage),
-]
+PAGES = [("Профіль", ProfilePage)]
 
 
 class App(ctk.CTk):
@@ -128,13 +52,16 @@ class App(ctk.CTk):
         except ValueError as error:
             self.login_status.configure(text=str(error))
             return
-        except (RuntimeError, DatabaseError):
-            self.login_status.configure(text="Не вдалося увійти. Перевірте підключення до бази даних.")
+        except RuntimeError as error:
+            self.login_status.configure(text=str(error))
             return
         self.build_main()
 
     def logout(self):
-        repo.logout()
+        try:
+            repo.logout()
+        except (RuntimeError, PermissionError) as error:
+            show_error(self, error)
         self.user = None
         self.build_login()
 
@@ -158,8 +85,6 @@ class App(ctk.CTk):
 
         self.nav_buttons = {}
         navigation = list(PAGES)
-        if repo.is_dorm_admin(self.user['user_id']):
-            navigation.insert(0, ('Адміністрування', AdminPage))
         nav = ctk.CTkScrollableFrame(sidebar, fg_color='transparent')
         nav.pack(fill='both', expand=True)
         for text, page_cls in navigation:
@@ -177,7 +102,7 @@ class App(ctk.CTk):
         self.content = ctk.CTkFrame(self, fg_color="transparent", corner_radius=0)
         self.content.grid(row=0, column=1, sticky="nsew")
 
-        self.open_page(RoomPage)
+        self.open_page(ProfilePage)
 
     def open_page(self, page_cls):
         if self.user is None:
@@ -195,7 +120,7 @@ class App(ctk.CTk):
                 return
             self.user.update(fresh_user)
             page_cls(self.content, self.user).pack(fill="both", expand=True)
-        except (RuntimeError, PermissionError, ValueError, DatabaseError) as error:
+        except (RuntimeError, PermissionError, ValueError) as error:
             for widget in self.content.winfo_children():
                 widget.destroy()
             show_error(self, error)

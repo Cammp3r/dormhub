@@ -3,7 +3,6 @@ import customtkinter as ctk
 from data import repository as repo
 from ui import theme
 from ui.forms import show_error
-from psycopg2 import Error as DatabaseError
 
 
 class ChatsPage(ctk.CTkFrame):
@@ -221,7 +220,7 @@ class ChatsPage(ctk.CTkFrame):
             repo.send_room_chat_message(
                 self.current_chat_id, self.user["user_id"], text
             )
-        except (ValueError, RuntimeError, PermissionError, DatabaseError) as error:
+        except (ValueError, RuntimeError, PermissionError) as error:
             show_error(self, error)
             return
         self.input.delete(0, "end")
