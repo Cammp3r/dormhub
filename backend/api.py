@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from backend import repository
-from backend.routes import auth, users
+from backend.routes import auth, residents, residencies, rooms, users
 from migrate import run as run_migrations
 
 
@@ -89,3 +89,6 @@ def readiness():
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(residents.router)
+app.include_router(rooms.router)
+app.include_router(residencies.router)
