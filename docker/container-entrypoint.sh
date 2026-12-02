@@ -28,6 +28,4 @@ x11vnc -display "$DISPLAY" -forever -shared -nopw -localhost -rfbport 5900 \
 websockify --web=/usr/share/novnc "$NOVNC_PORT" 127.0.0.1:5900 \
     >/tmp/websockify.log 2>&1 &
 
-/opt/venv/bin/python migrate.py
-
 exec "$@"
