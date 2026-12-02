@@ -333,7 +333,6 @@ class AdminPage(ctk.CTkFrame):
         self.refresh_tab(tabs, user)
 
     def refresh_tab(self, tabs, user):
-        from psycopg2 import Error as DatabaseError
         from ui.forms import show_error
         name = tabs.get()
         tab = tabs.tab(name)
@@ -343,6 +342,6 @@ class AdminPage(ctk.CTkFrame):
         try:
             page = cls(tab, user, admin=True) if cls is RequestsPage else cls(tab, user)
             page.pack(fill='both', expand=True)
-        except (RuntimeError, PermissionError, ValueError, DatabaseError) as error:
+        except (RuntimeError, PermissionError, ValueError) as error:
             show_error(self, error)
             button(tab, 'Повторити', lambda: self.refresh_tab(tabs, user))

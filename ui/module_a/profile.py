@@ -2,7 +2,6 @@ import customtkinter as ctk
 from data import repository as repo
 from ui import theme
 from ui.forms import show_error
-from psycopg2 import Error as DatabaseError
 
 
 class ProfilePage(ctk.CTkScrollableFrame):
@@ -55,7 +54,7 @@ class ProfilePage(ctk.CTkScrollableFrame):
             return
         try:
             repo.update_profile(self.user["user_id"], **values)
-        except (ValueError, RuntimeError, PermissionError, DatabaseError) as error:
+        except (ValueError, RuntimeError, PermissionError) as error:
             show_error(self, error)
             return
         self.user.update(values)
