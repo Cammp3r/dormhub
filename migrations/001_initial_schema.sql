@@ -127,12 +127,6 @@ CREATE TABLE request_statuses (
     is_initial BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE UNIQUE INDEX one_initial_request_status ON request_statuses(is_initial) WHERE is_initial;
-INSERT INTO request_categories (name, sort_order) VALUES
-    ('Сантехніка', 1), ('Електрика', 2), ('Меблі', 3),
-    ('Інтернет', 4), ('Прибирання', 5), ('Інше', 6);
-INSERT INTO request_statuses (name, sort_order, is_initial) VALUES
-    ('Нова', 1, TRUE), ('Прийнята', 2, FALSE), ('В роботі', 3, FALSE),
-    ('Виконана', 4, FALSE), ('Закрита', 5, FALSE), ('Скасована', 6, FALSE);
 
 CREATE TABLE maintenance_requests (
     request_id SERIAL PRIMARY KEY,

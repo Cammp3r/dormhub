@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements-api.txt
 
 COPY backend ./backend
 COPY migrations ./migrations
-COPY db.py migrate.py setup_admin.py seed_demo.py ./
+COPY db.py migrate.py setup_admin.py seed_demo.py seed_reference_data.py ./
 
 EXPOSE 8000
 
