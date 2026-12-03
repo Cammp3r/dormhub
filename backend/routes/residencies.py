@@ -4,10 +4,22 @@ from fastapi import APIRouter, Depends, Path, status
 
 from backend import services
 from backend.dependencies import current_user_id
-from backend.schemas import ResidencyCheckout, ResidencyCreate, ResidencyResponse
+from backend.schemas import (
+    ResidencyCheckout,
+    ResidencyCreate,
+    ResidencyPlaceOption,
+    ResidencyResponse,
+)
 
 
 router = APIRouter(prefix="/residencies", tags=["residencies"])
+
+
+@router.get("/available-places", response_model=list[ResidencyPlaceOption])
+def list_available_places(
+    user_id: Annotated[int, Depends(current_user_id)],
+):
+    return services.get_available_residency_places(user_id)
 
 
 @router.get("", response_model=list[ResidencyResponse])

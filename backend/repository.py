@@ -337,12 +337,30 @@ def get_rooms(user_id):
     return list(rooms.values())
 
 
+def get_residency_place_candidates(user_id):
+    with _transaction() as cursor:
+        dorm_id = _admin_dorm_id(cursor, user_id)
+        cursor.execute(
+            """
+            SELECT p.place_id, p.place_number, p.is_available AS place_available,
+                   r.room_id, r.room_number, r.capacity,
+                   r.is_available AS room_available,
+                   EXISTS (
+                       SELECT 1
+                       FROM students AS s
+                       WHERE s.place_id = p.place_id
+                   ) AS occupied
+            FROM room_places AS p
+            JOIN rooms AS r ON r.room_id = p.room_id
+            WHERE r.dorm_id = %s
+            ORDER BY r.floor, r.room_number, p.place_number
+            """,
+            (dorm_id,),
+        )
+        return cursor.fetchall()
+
+
 def create_room(user_id, room_number, floor, capacity, is_available):
-    room_number = room_number.strip()
-    if not room_number or len(room_number) > 10:
-        raise ValueError("Номер кімнати має містити від 1 до 10 символів")
-    if not isinstance(capacity, int) or isinstance(capacity, bool) or not 1 <= capacity <= 4:
-        raise ValueError("Місткість кімнати має бути від 1 до 4")
     with _transaction() as cursor:
         dorm_id = _admin_dorm_id(cursor, user_id)
         cursor.execute(
@@ -362,11 +380,6 @@ def create_room(user_id, room_number, floor, capacity, is_available):
 
 
 def update_room(user_id, room_id, room_number, floor, capacity, is_available):
-    room_number = room_number.strip()
-    if not room_number or len(room_number) > 10:
-        raise ValueError("Номер кімнати має містити від 1 до 10 символів")
-    if not isinstance(capacity, int) or isinstance(capacity, bool) or not 1 <= capacity <= 4:
-        raise ValueError("Місткість кімнати має бути від 1 до 4")
     with _transaction() as cursor:
         dorm_id = _admin_dorm_id(cursor, user_id)
         cursor.execute(
@@ -471,9 +484,6 @@ def get_residencies(user_id, history=False):
 
 
 def assign_residency(user_id, student_id, place_id, reason):
-    reason = reason.strip()
-    if not reason or len(reason) > 1000:
-        raise ValueError("Причина поселення: заповніть поле (до 1000 символів)")
     with _transaction() as cursor:
         dorm_id = _admin_dorm_id(cursor, user_id)
         cursor.execute(
@@ -544,9 +554,6 @@ def assign_residency(user_id, student_id, place_id, reason):
 
 
 def checkout_resident(user_id, student_id, reason):
-    reason = reason.strip()
-    if not reason or len(reason) > 1000:
-        raise ValueError("Причина виселення: заповніть поле (до 1000 символів)")
     with _transaction() as cursor:
         dorm_id = _admin_dorm_id(cursor, user_id)
         cursor.execute(

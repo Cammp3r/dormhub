@@ -90,3 +90,10 @@ class ResidencyResponse(BaseModel):
     ended_at: datetime | None
     start_reason: str
     end_reason: str | None
+
+
+class ResidencyPlaceOption(BaseModel):
+    place_id: int
+    room_id: int
+    room_number: str
+    place_number: int

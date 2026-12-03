@@ -8,6 +8,22 @@ def _as_user(user_id, operation, *args, **kwargs):
         return operation(user_id, *args, **kwargs)
 
 
+def _room_values(room_number, capacity):
+    room_number = room_number.strip()
+    if not room_number or len(room_number) > 10:
+        raise ValueError("Номер кімнати має містити від 1 до 10 символів")
+    if not isinstance(capacity, int) or isinstance(capacity, bool) or not 1 <= capacity <= 4:
+        raise ValueError("Місткість кімнати має бути від 1 до 4")
+    return room_number, capacity
+
+
+def _residency_reason(value, operation):
+    reason = value.strip()
+    if not reason or len(reason) > 1000:
+        raise ValueError(f"Причина {operation}: заповніть поле (до 1000 символів)")
+    return reason
+
+
 def get_resident(user_id):
     return _as_user(user_id, repository.get_resident)
 
@@ -21,24 +37,26 @@ def get_rooms(user_id):
 
 
 def create_room(user_id, payload):
+    room_number, capacity = _room_values(payload.room_number, payload.capacity)
     return _as_user(
         user_id,
         repository.create_room,
-        payload.room_number,
+        room_number,
         payload.floor,
-        payload.capacity,
+        capacity,
         payload.is_available,
     )
 
 
 def update_room(user_id, room_id, payload):
+    room_number, capacity = _room_values(payload.room_number, payload.capacity)
     return _as_user(
         user_id,
         repository.update_room,
         room_id,
-        payload.room_number,
+        room_number,
         payload.floor,
-        payload.capacity,
+        capacity,
         payload.is_available,
     )
 
@@ -47,20 +65,39 @@ def get_residencies(user_id, history):
     return _as_user(user_id, repository.get_residencies, history)
 
 
+def get_available_residency_places(user_id):
+    candidates = _as_user(user_id, repository.get_residency_place_candidates)
+    return [
+        {
+            "place_id": candidate["place_id"],
+            "room_id": candidate["room_id"],
+            "room_number": candidate["room_number"],
+            "place_number": candidate["place_number"],
+        }
+        for candidate in candidates
+        if candidate["room_available"]
+        and candidate["place_available"]
+        and not candidate["occupied"]
+        and candidate["place_number"] <= candidate["capacity"]
+    ]
+
+
 def assign_residency(user_id, payload):
+    reason = _residency_reason(payload.reason, "поселення")
     return _as_user(
         user_id,
         repository.assign_residency,
         payload.student_id,
         payload.place_id,
-        payload.reason,
+        reason,
     )
 
 
 def checkout_resident(user_id, student_id, payload):
+    reason = _residency_reason(payload.reason, "виселення")
     return _as_user(
         user_id,
         repository.checkout_resident,
         student_id,
-        payload.reason,
+        reason,
     )

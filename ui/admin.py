@@ -170,8 +170,7 @@ class ResidenciesPage(DataPage):
 
     def render(self):
         self.clear('Поселення та історія проживання')
-        self.rooms = repo.get_admin_rooms()
-        rows = repo.get_admin_residents()
+        rows = repo.get_residents(limit=100)
         if not rows:
             self.empty('Спочатку додайте мешканця у вкладці «Мешканці».')
         for row in rows:
@@ -184,7 +183,7 @@ class ResidenciesPage(DataPage):
             if row['room_id']:
                 button(card, 'Виселити', lambda r=row: self.move(r, checkout=True))
         label(self, 'Історія поселень', bold=True)
-        for row in repo.get_residency_history():
+        for row in repo.get_residencies(history=True):
             card = theme.card(self)
             end = row['ended_at'].strftime('%d.%m.%Y %H:%M') if row['ended_at'] else 'проживає'
             label(card, f"{row['resident_name']}, кімната {row['room_number']}, місце {row['place_number']}", bold=True)
@@ -193,24 +192,28 @@ class ResidenciesPage(DataPage):
                 label(card, 'Причина завершення: ' + row['end_reason'])
 
     def move(self, row, checkout=False):
-        choices = {}
-        for room in self.rooms:
-            if not room['is_available']:
-                continue
-            for place in room['places']:
-                if place['is_available'] and not place['occupied']:
-                    choices[f"кімната {room['room_number']}, місце {place['place_number']}"] = place['place_id']
+        places = [] if checkout else repo.get_available_residency_places()
+        choices = {
+            f"кімната {place['room_number']}, місце {place['place_number']}": place['place_id']
+            for place in places
+        }
         if not checkout and not choices:
             self.empty('Вільних відкритих кімнат немає. Додайте кімнату або змініть її місткість.')
             return
-        fields = [] if checkout else [('room', 'Кімната', '', list(choices))]
+        fields = []
+        if not checkout:
+            fields.append(('place', 'Місце', '', list(choices)))
         fields.append(('reason', 'Причина', '', 'text'))
 
         def save(values):
-            repo.change_residency(row['user_id'], None if checkout else choices[values['place']], values['reason'])
-
-        if not checkout:
-            fields = [('place', 'Місце', '', list(choices)), ('reason', 'Причина', '', 'text')]
+            if checkout:
+                repo.checkout_resident(row['student_id'], values['reason'])
+            else:
+                repo.assign_residency(
+                    row['student_id'],
+                    choices[values['place']],
+                    values['reason'],
+                )
         Form(self, 'Виселення' if checkout else 'Поселення / переселення', fields, save, self.render)
 
 
