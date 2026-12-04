@@ -187,16 +187,16 @@ docker compose exec api python seed_demo.py
 
 ## Поточний етап REST API
 
-API надає health checks, вхід/вихід, профіль, мешканців, кімнати, поселення та
-читання даних оголошень, звернень, паркінгу й адміністративних звітів. Частина
-операцій створення та редагування в UI ще не підключена.
+API надає health checks, вхід/вихід, профіль, мешканців, кімнати, поселення,
+звернення, паркінг, вакансії та адміністративні звіти.
 
 API застосовує міграції при старті. Сесія за замовчуванням діє 8 годин
 (`API_SESSION_TTL_HOURS`). Усі захищені маршрути вимагають
 `Authorization: Bearer <access_token>`.
 
-Основні маршрути: `GET /residents/me`, `GET /residents`, `GET /announcements`,
-`GET /parking`, `GET /requests`, `GET/POST /rooms`, `PATCH /rooms/{room_id}`,
+Основні маршрути: `GET /residents/me`, `GET /residents`, `GET /parking`,
+`GET /requests`, `GET /vacancies`, `POST /vacancies/{vacancy_id}/applications`,
+`POST /admin/vacancies`, `GET/POST /rooms`, `PATCH /rooms/{room_id}`,
 `GET/POST /residencies` і `POST /residencies/{student_id}/checkout`.
 Повна OpenAPI-специфікація та приклади доступні на `/docs`.
 

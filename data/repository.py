@@ -142,12 +142,6 @@ def get_my_room(user_id):
     return _request("GET", "/residents/me/room")
 
 
-def get_publications(kind):
-    if kind != "announcements":
-        raise ValueError("Невідомий тип публікації")
-    return _request("GET", "/announcements")
-
-
 def get_parking_slots():
     return _request("GET", "/parking")
 
@@ -187,6 +181,22 @@ def get_room_occupancy_report():
 
 def get_vacancy_application_report():
     return _request("GET", "/vacancy-analytics")
+
+
+def get_vacancies():
+    return _request("GET", "/vacancies")
+
+
+def apply_for_vacancy(vacancy_id):
+    return _request("POST", f"/vacancies/{vacancy_id}/applications")
+
+
+def create_vacancy(company_name, job_name):
+    return _request(
+        "POST",
+        "/admin/vacancies",
+        {"company_name": company_name, "job_name": job_name},
+    )
 
 
 def assign_residency(student_id, place_id, reason):

@@ -3,17 +3,17 @@ from data import repository as repo
 from ui import theme
 from ui.admin import AdminPage
 from ui.module_a.room import RoomPage
-from ui.module_c.announcements import AnnouncementsPage
 from ui.module_c.parking import ParkingPage
 from ui.module_c.requests_page import RequestsPage
+from ui.module_c.vacancies import VacanciesPage
 from ui.module_a.profile import ProfilePage
 from ui.forms import show_error
 
 
 PAGES = [
     ("Моя кімната", RoomPage),
-    ("Оголошення", AnnouncementsPage),
     ("Мої звернення", RequestsPage),
+    ("Вакансії", VacanciesPage),
     ("Паркінг", ParkingPage),
     ("Профіль", ProfilePage),
 ]

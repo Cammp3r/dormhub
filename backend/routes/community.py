@@ -14,11 +14,6 @@ def my_room(user_id: Annotated[int, Depends(current_user_id)]):
     return services.get_my_room(user_id)
 
 
-@router.get("/announcements")
-def announcements(user_id: Annotated[int, Depends(current_user_id)]):
-    return services.get_publications(user_id, "announcements")
-
-
 @router.get("/parking")
 def parking_slots(user_id: Annotated[int, Depends(current_user_id)]):
     return services.get_parking_slots(user_id)

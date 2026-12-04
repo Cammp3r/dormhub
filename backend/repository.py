@@ -5,7 +5,7 @@ from peewee import JOIN, SQL, fn
 
 from backend.database import database, transaction
 from backend.models import (
-    Announcement,
+    Application,
     ApiSession,
     Dorm,
     DormAdmin,
@@ -19,6 +19,7 @@ from backend.models import (
     RoomPlace,
     Student,
     User,
+    Vacancy,
 )
 
 
@@ -570,31 +571,6 @@ def get_my_room(user_id):
         return {"student": student, "room": room, "roommates": roommates}
 
 
-def get_publications(user_id, kind):
-    if kind != "announcements":
-        raise ValueError("Невідомий тип публікації")
-    with _transaction():
-        dorm_id = _user_dorm_id(user_id)
-        return _dict_rows(
-            Announcement.select(
-                Announcement.id,
-                Announcement.title,
-                Announcement.body,
-                Announcement.created_at,
-                Dorm.dorm_number,
-                Dorm.address.alias("dorm_address"),
-                fn.CONCAT_WS(" ", User.first_name, User.last_name).alias(
-                    "author_name"
-                ),
-            )
-            .join(Dorm, on=(Announcement.dorm == Dorm.dorm_id))
-            .switch(Announcement)
-            .join(User, on=(Announcement.author == User.user_id))
-            .where(Announcement.dorm == dorm_id)
-            .order_by(Announcement.created_at.desc(), Announcement.id.desc())
-        )
-
-
 def get_parking_slots(user_id):
     with _transaction():
         dorm_id = _user_dorm_id(user_id)
@@ -808,6 +784,64 @@ def get_vacancy_application_report(user_id):
             ORDER BY total_applications DESC, v.company_name, v.job_name
             """
         )
+
+
+def get_vacancies(user_id):
+    with _transaction():
+        _assert_actor(user_id, "Не можна переглядати вакансії іншого користувача")
+        student = Student.get_or_none(Student.user == user_id)
+        vacancies = _dict_rows(
+            Vacancy.select(
+                Vacancy.vacancy_id,
+                Vacancy.company_name,
+                Vacancy.job_name,
+            ).order_by(Vacancy.company_name, Vacancy.job_name, Vacancy.vacancy_id)
+        )
+        applications = {}
+        if student is not None:
+            applications = {
+                row["vacancy_id"]: row["status"]
+                for row in _dict_rows(
+                    Application.select(
+                        Application.vacancy.alias("vacancy_id"),
+                        Application.status,
+                    ).where(Application.student == student.student_id)
+                )
+            }
+
+        for vacancy in vacancies:
+            vacancy["application_status"] = applications.get(vacancy["vacancy_id"])
+            vacancy["can_apply"] = student is not None
+        return vacancies
+
+
+def apply_for_vacancy(user_id, vacancy_id):
+    with _transaction():
+        student_id = _resident(user_id)
+        if Vacancy.get_or_none(Vacancy.vacancy_id == vacancy_id) is None:
+            raise ValueError("Вакансію не знайдено")
+        application = Application.create(
+            student=student_id,
+            vacancy=vacancy_id,
+        )
+        return application.application_id
+
+
+def create_vacancy(user_id, company_name, job_name):
+    company_name = company_name.strip()
+    job_name = job_name.strip()
+    if not company_name or len(company_name) > 100:
+        raise ValueError("Назва компанії: заповніть поле (до 100 символів)")
+    if not job_name or len(job_name) > 100:
+        raise ValueError("Назва вакансії: заповніть поле (до 100 символів)")
+
+    with _transaction():
+        _admin_dorm_id(user_id)
+        vacancy = Vacancy.create(
+            company_name=company_name,
+            job_name=job_name,
+        )
+        return vacancy.vacancy_id
 
 
 def assign_residency(user_id, student_id, place_id, reason):

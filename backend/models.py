@@ -165,18 +165,6 @@ class AccountStatusHistory(BaseModel):
         table_name = "account_status_history"
 
 
-class Announcement(BaseModel):
-    id = AutoField()
-    dorm = ForeignKeyField(Dorm, column_name="dorm_id", lazy_load=False)
-    author = ForeignKeyField(User, column_name="author_id", lazy_load=False)
-    title = CharField(max_length=150)
-    body = TextField()
-    created_at = DateTimeField()
-
-    class Meta:
-        table_name = "announcements"
-
-
 class RequestCategory(BaseModel):
     name = TextField(primary_key=True)
     sort_order = IntegerField()
