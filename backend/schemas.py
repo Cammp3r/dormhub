@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -27,12 +27,14 @@ class ResidentResponse(BaseModel):
     first_name: str
     last_name: str
     email: str
+    date_of_birth: date | None = None
     student_status: str
     enrollment_year: int | None
     room_id: int | None
     room_number: str | None
     place_id: int | None
     place_number: int | None
+    total_count: int | None = None
 
 
 class RoomCreate(BaseModel):
@@ -90,3 +92,10 @@ class ResidencyResponse(BaseModel):
     ended_at: datetime | None
     start_reason: str
     end_reason: str | None
+
+
+class ResidencyPlaceOption(BaseModel):
+    place_id: int
+    room_id: int
+    room_number: str
+    place_number: int

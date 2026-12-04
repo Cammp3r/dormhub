@@ -9,17 +9,6 @@ CREATE TABLE IF NOT EXISTS request_statuses (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_initial_request_status ON request_statuses(is_initial) WHERE is_initial;
 
-INSERT INTO request_categories (name, sort_order) VALUES
-    ('Сантехніка', 1), ('Електрика', 2), ('Меблі', 3),
-    ('Інтернет', 4), ('Прибирання', 5), ('Інше', 6)
-ON CONFLICT (name) DO NOTHING;
-INSERT INTO request_statuses (name, sort_order) VALUES
-    ('Нова', 1), ('Прийнята', 2), ('В роботі', 3),
-    ('Виконана', 4), ('Закрита', 5), ('Скасована', 6)
-ON CONFLICT (name) DO NOTHING;
-UPDATE request_statuses SET is_initial = TRUE
-WHERE name = 'Нова' AND NOT EXISTS (SELECT 1 FROM request_statuses WHERE is_initial);
-
 -- Зберігаємо також довідникові значення, які вже є у зверненнях.
 INSERT INTO request_categories (name)
 SELECT DISTINCT category FROM maintenance_requests ON CONFLICT (name) DO NOTHING;

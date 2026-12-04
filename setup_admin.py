@@ -1,5 +1,5 @@
 """Створення  адміністратора"""
-from psycopg2 import Error as DatabaseError
+from peewee import DatabaseError
 
 from backend.repository import setup_first_admin
 

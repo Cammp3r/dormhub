@@ -1,9 +1,25 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from psycopg2.extras import RealDictCursor
+from peewee import JOIN, SQL, fn
 
-from db import get_db_connection
+from backend.database import database, transaction
+from backend.models import (
+    Announcement,
+    ApiSession,
+    Dorm,
+    DormAdmin,
+    MaintenanceRequest,
+    ParkingSlot,
+    RequestCategory,
+    RequestStatus,
+    RequestStatusHistory,
+    Residency,
+    Room,
+    RoomPlace,
+    Student,
+    User,
+)
 
 
 _current_user_id = ContextVar("dormhub_current_user_id", default=None)
@@ -20,29 +36,83 @@ def user_context(user_id):
 
 @contextmanager
 def _transaction():
-    connection = get_db_connection()
-    if connection is None:
-        raise RuntimeError("Не вдалося підключитися до бази даних")
-    try:
-        with connection:
-            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
-                yield cursor
-    finally:
-        connection.close()
+    with transaction():
+        yield
 
 
-def _actor(cursor):
+def _actor():
     user_id = _current_user_id.get()
     if user_id is None:
         raise PermissionError("Увійдіть до акаунта")
-    cursor.execute(
+    user = database.execute_sql(
         "SELECT user_id, status FROM users WHERE user_id = %s FOR SHARE",
         (user_id,),
-    )
-    user = cursor.fetchone()
-    if user is None or user["status"] != "active":
+    ).fetchone()
+    if user is None or user[1] != "active":
         raise PermissionError("Акаунт не знайдений або неактивний")
-    return user
+    return {"user_id": user[0]}
+
+
+def _assert_actor(user_id, message):
+    actor = _actor()
+    if actor["user_id"] != user_id:
+        raise PermissionError(message)
+    return actor
+
+
+def _admin_dorm_id(user_id):
+    _assert_actor(
+        user_id,
+        "Не можна виконувати цю дію від імені іншого користувача",
+    )
+    assignment = DormAdmin.get_or_none(DormAdmin.user_id == user_id)
+    if assignment is None:
+        raise PermissionError("Ця операція доступна лише адміністрації")
+    return assignment.dorm_id
+
+
+def _resident(user_id):
+    _assert_actor(user_id, "Не можна переглядати дані іншого мешканця")
+    student = Student.get_or_none(Student.user == user_id)
+    if student is None:
+        raise PermissionError("Ця операція доступна лише мешканцям")
+    return student.student_id
+
+
+def _user_dorm_id(user_id):
+    _assert_actor(user_id, "Не можна переглядати дані іншого користувача")
+    admin = DormAdmin.get_or_none(DormAdmin.user_id == user_id)
+    if admin is not None:
+        return admin.dorm_id
+
+    user = User.get_by_id(user_id)
+    if user.dorm_id is not None:
+        return user.dorm_id
+
+    student = (
+        Student.select(Room.dorm.alias("dorm_id"))
+        .join(Room, on=(Student.room == Room.room_id))
+        .where(Student.user == user_id)
+        .dicts()
+        .first()
+    )
+    if student is None:
+        raise PermissionError("Для акаунта не визначено гуртожиток")
+    return student["dorm_id"]
+
+
+def _dict_rows(query):
+    return list(query.dicts())
+
+
+def _first_dict(query):
+    return query.dicts().first()
+
+
+def _execute_dicts(query, params=()):
+    cursor = database.execute_sql(query, params)
+    columns = [column.name for column in cursor.description]
+    return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
 def login(first_name, last_name):
@@ -53,21 +123,26 @@ def login(first_name, last_name):
     if len(first_name) > 50 or len(last_name) > 50:
         raise ValueError("Ім’я та прізвище мають містити до 50 символів")
 
-    with _transaction() as cursor:
-        cursor.execute(
-            """
-            SELECT user_id, first_name, last_name, email, date_of_birth,
-                   registration_date, status, dorm_id
-            FROM users
-            WHERE LOWER(first_name) = LOWER(%s)
-              AND LOWER(last_name) = LOWER(%s)
-              AND status = 'active'
-            ORDER BY user_id
-            LIMIT 2
-            """,
-            (first_name, last_name),
+    with _transaction():
+        users = _dict_rows(
+            User.select(
+                User.user_id,
+                User.first_name,
+                User.last_name,
+                User.email,
+                User.date_of_birth,
+                User.registration_date,
+                User.status,
+                User.dorm.alias("dorm_id"),
+            )
+            .where(
+                (fn.LOWER(User.first_name) == first_name.lower())
+                & (fn.LOWER(User.last_name) == last_name.lower())
+                & (User.status.cast("text") == "active")
+            )
+            .order_by(User.user_id)
+            .limit(2)
         )
-        users = cursor.fetchall()
     if not users:
         raise ValueError("Користувача з таким ім’ям та прізвищем не знайдено")
     if len(users) > 1:
@@ -79,78 +154,70 @@ def login(first_name, last_name):
 
 
 def create_api_session(token_hash, user_id, expires_at):
-    with _transaction() as cursor:
-        cursor.execute(
-            """
-            INSERT INTO api_sessions (token_hash, user_id, expires_at)
-            SELECT %s, user_id, %s
-            FROM users
-            WHERE user_id = %s AND status = 'active'
-            RETURNING user_id
-            """,
-            (token_hash, expires_at, user_id),
+    with _transaction():
+        user = (
+            User.select()
+            .where(User.user_id == user_id)
+            .for_update()
+            .first()
         )
-        if cursor.fetchone() is None:
+        if user is None or user.status != "active":
             raise PermissionError("Обліковий запис неактивний або не знайдений")
+        ApiSession.create(token_hash=token_hash, user=user_id, expires_at=expires_at)
 
 
 def get_api_session_user(token_hash):
-    with _transaction() as cursor:
-        cursor.execute(
-            """
-            SELECT sessions.user_id
-            FROM api_sessions AS sessions
-            JOIN users AS u ON u.user_id = sessions.user_id
-            WHERE sessions.token_hash = %s
-              AND sessions.revoked_at IS NULL
-              AND sessions.expires_at > CURRENT_TIMESTAMP
-              AND u.status = 'active'
-            """,
-            (token_hash,),
+    with _transaction():
+        session = (
+            ApiSession.select(ApiSession.user.alias("user_id"))
+            .join(User)
+            .where(
+                (ApiSession.token_hash == token_hash)
+                & ApiSession.revoked_at.is_null(True)
+                & (ApiSession.expires_at > fn.NOW())
+                & (User.status.cast("text") == "active")
+            )
+            .dicts()
+            .first()
         )
-        session = cursor.fetchone()
         return session["user_id"] if session else None
 
 
 def revoke_api_session(token_hash):
-    with _transaction() as cursor:
-        cursor.execute(
-            """
-            UPDATE api_sessions
-            SET revoked_at = CURRENT_TIMESTAMP
-            WHERE token_hash = %s AND revoked_at IS NULL
-            """,
-            (token_hash,),
-        )
+    with _transaction():
+        ApiSession.update(revoked_at=fn.NOW()).where(
+            (ApiSession.token_hash == token_hash)
+            & ApiSession.revoked_at.is_null(True)
+        ).execute()
 
 
 def get_user(user_id):
-    with _transaction() as cursor:
-        actor = _actor(cursor)
-        if actor["user_id"] != user_id:
-            raise PermissionError("Не можна переглядати профіль іншого користувача")
-        cursor.execute(
-            """
-            SELECT user_id, first_name, last_name, email, date_of_birth,
-                   registration_date, status, dorm_id
-            FROM users
-            WHERE user_id = %s
-            """,
-            (user_id,),
+    with _transaction():
+        actor = _assert_actor(
+            user_id,
+            "Не можна переглядати профіль іншого користувача",
         )
-        return cursor.fetchone()
+        return _first_dict(
+            User.select(
+                User.user_id,
+                User.first_name,
+                User.last_name,
+                User.email,
+                User.date_of_birth,
+                User.registration_date,
+                User.status,
+                User.dorm.alias("dorm_id"),
+            ).where(User.user_id == actor["user_id"])
+        )
 
 
 def is_dorm_admin(user_id):
-    with _transaction() as cursor:
-        actor = _actor(cursor)
-        if actor["user_id"] != user_id:
-            raise PermissionError("Не можна перевіряти права іншого користувача")
-        cursor.execute(
-            "SELECT 1 FROM dorm_admins WHERE user_id = %s LIMIT 1",
-            (user_id,),
+    with _transaction():
+        actor = _assert_actor(
+            user_id,
+            "Не можна перевіряти права іншого користувача",
         )
-        return cursor.fetchone() is not None
+        return DormAdmin.select().where(DormAdmin.user_id == actor["user_id"]).exists()
 
 
 def update_profile(user_id, first_name, last_name, email):
@@ -162,152 +229,118 @@ def update_profile(user_id, first_name, last_name, email):
     if len(first_name) > 50 or len(last_name) > 50 or len(email) > 150:
         raise ValueError("Перевищено допустиму довжину поля")
 
-    with _transaction() as cursor:
-        actor = _actor(cursor)
-        if actor["user_id"] != user_id:
-            raise PermissionError("Можна редагувати лише власний профіль")
-        cursor.execute(
-            """
-            UPDATE users
-            SET first_name = %s, last_name = %s, email = %s
-            WHERE user_id = %s
-            """,
-            (first_name, last_name, email, user_id),
-        )
+    with _transaction():
+        actor = _assert_actor(user_id, "Можна редагувати лише власний профіль")
+        User.update(
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+        ).where(User.user_id == actor["user_id"]).execute()
 
 
 def check_database_connection():
-    with _transaction() as cursor:
-        cursor.execute("SELECT 1 AS available")
-        return cursor.fetchone()["available"] == 1
-
-
-def _admin_dorm_id(cursor, user_id):
-    actor = _actor(cursor)
-    if actor["user_id"] != user_id:
-        raise PermissionError("Не можна виконувати цю дію від імені іншого користувача")
-    cursor.execute(
-        "SELECT dorm_id FROM dorm_admins WHERE user_id = %s",
-        (user_id,),
-    )
-    assignment = cursor.fetchone()
-    if assignment is None:
-        raise PermissionError("Ця операція доступна лише адміністрації")
-    return assignment["dorm_id"]
-
-
-def _resident(cursor, user_id):
-    actor = _actor(cursor)
-    if actor["user_id"] != user_id:
-        raise PermissionError("Не можна переглядати дані іншого мешканця")
-    cursor.execute(
-        "SELECT student_id FROM students WHERE user_id = %s",
-        (user_id,),
-    )
-    student = cursor.fetchone()
-    if student is None:
-        raise PermissionError("Ця операція доступна лише мешканцям")
-    return student["student_id"]
+    with _transaction():
+        return database.execute_sql("SELECT 1").fetchone()[0] == 1
 
 
 def get_resident(user_id):
-    with _transaction() as cursor:
-        student_id = _resident(cursor, user_id)
-        cursor.execute(
-            """
-            SELECT s.student_id, u.user_id, u.first_name, u.last_name, u.email,
-                   s.status AS student_status, s.enrollment_year,
-                   s.room_id, r.room_number, s.place_id, p.place_number
-            FROM students AS s
-            JOIN users AS u ON u.user_id = s.user_id
-            LEFT JOIN rooms AS r ON r.room_id = s.room_id
-            LEFT JOIN room_places AS p ON p.place_id = s.place_id
-            WHERE s.student_id = %s
-            """,
-            (student_id,),
+    with _transaction():
+        student_id = _resident(user_id)
+        return _first_dict(
+            Student.select(
+                Student.student_id,
+                User.user_id,
+                User.first_name,
+                User.last_name,
+                User.email,
+                User.date_of_birth,
+                Student.status.alias("student_status"),
+                Student.enrollment_year,
+                Student.room.alias("room_id"),
+                Room.room_number,
+                Student.place.alias("place_id"),
+                RoomPlace.place_number,
+            )
+            .join(User)
+            .switch(Student)
+            .join(Room, JOIN.LEFT_OUTER)
+            .switch(Student)
+            .join(RoomPlace, JOIN.LEFT_OUTER)
+            .where(Student.student_id == student_id)
         )
-        return cursor.fetchone()
 
 
 def get_residents(user_id, search=None, room_id=None, limit=50, offset=0):
-    with _transaction() as cursor:
-        dorm_id = _admin_dorm_id(cursor, user_id)
-        cursor.execute(
-            """
-            SELECT s.student_id, u.user_id, u.first_name, u.last_name, u.email,
-                   s.status AS student_status, s.enrollment_year,
-                   s.room_id, r.room_number, s.place_id, p.place_number
-            FROM students AS s
-            JOIN users AS u ON u.user_id = s.user_id
-            LEFT JOIN rooms AS r ON r.room_id = s.room_id
-            LEFT JOIN room_places AS p ON p.place_id = s.place_id
-            WHERE u.dorm_id = %s
-              AND (%s IS NULL OR s.room_id = %s)
-              AND (%s IS NULL OR CONCAT_WS(' ', u.first_name, u.last_name, u.email)
-                   ILIKE %s)
-            ORDER BY u.last_name, u.first_name, s.student_id
-            LIMIT %s OFFSET %s
-            """,
-            (
-                dorm_id,
-                room_id,
-                room_id,
-                search,
-                f"%{search}%" if search else None,
-                limit,
-                offset,
-            ),
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        query = (
+            Student.select(
+                Student.student_id,
+                User.user_id,
+                User.first_name,
+                User.last_name,
+                User.email,
+                User.date_of_birth,
+                Student.status.alias("student_status"),
+                Student.enrollment_year,
+                Student.room.alias("room_id"),
+                Room.room_number,
+                Student.place.alias("place_id"),
+                RoomPlace.place_number,
+                fn.COUNT(Student.student_id).over().alias("total_count"),
+            )
+            .join(User)
+            .switch(Student)
+            .join(Room, JOIN.LEFT_OUTER)
+            .switch(Student)
+            .join(RoomPlace, JOIN.LEFT_OUTER)
+            .where(User.dorm == dorm_id)
         )
-        return cursor.fetchall()
-
-
-def _user_dorm_id(cursor, user_id):
-    actor = _actor(cursor)
-    if actor["user_id"] != user_id:
-        raise PermissionError("Не можна переглядати дані іншого користувача")
-    cursor.execute(
-        "SELECT dorm_id FROM dorm_admins WHERE user_id = %s",
-        (user_id,),
-    )
-    admin = cursor.fetchone()
-    if admin is not None:
-        return admin["dorm_id"]
-    cursor.execute("SELECT dorm_id FROM users WHERE user_id = %s", (user_id,))
-    user = cursor.fetchone()
-    if user and user["dorm_id"] is not None:
-        return user["dorm_id"]
-    cursor.execute(
-        """
-        SELECT r.dorm_id
-        FROM students AS s
-        JOIN rooms AS r ON r.room_id = s.room_id
-        WHERE s.user_id = %s
-        """,
-        (user_id,),
-    )
-    current_room = cursor.fetchone()
-    if current_room is None:
-        raise PermissionError("Для акаунта не визначено гуртожиток")
-    return current_room["dorm_id"]
+        if room_id is not None:
+            query = query.where(Student.room == room_id)
+        if search:
+            query = query.where(
+                fn.CONCAT_WS(
+                    " ", User.first_name, User.last_name, User.email
+                ).ilike(f"%{search}%")
+            )
+        return _dict_rows(
+            query.order_by(User.last_name, User.first_name, Student.student_id)
+            .limit(limit)
+            .offset(offset)
+        )
 
 
 def get_rooms(user_id):
-    with _transaction() as cursor:
-        dorm_id = _user_dorm_id(cursor, user_id)
-        cursor.execute(
-            """
-            SELECT r.room_id, r.dorm_id, r.room_number, r.floor, r.capacity,
-                   r.is_available, p.place_id, p.place_number, p.is_available AS place_available,
-                   (s.student_id IS NOT NULL) AS occupied
-            FROM rooms AS r
-            LEFT JOIN room_places AS p ON p.room_id = r.room_id
-            LEFT JOIN students AS s ON s.place_id = p.place_id
-            WHERE r.dorm_id = %s
-            ORDER BY r.room_number, p.place_number
-            """,
-            (dorm_id,),
+    with _transaction():
+        dorm_id = _user_dorm_id(user_id)
+        rows = _dict_rows(
+            Room.select(
+                Room.room_id,
+                Room.dorm.alias("dorm_id"),
+                Room.room_number,
+                Room.floor,
+                Room.capacity,
+                Room.is_available,
+                RoomPlace.place_id,
+                RoomPlace.place_number,
+                RoomPlace.is_available.alias("place_available"),
+                Student.student_id.is_null(False).alias("occupied"),
+            )
+            .join(
+                RoomPlace,
+                JOIN.LEFT_OUTER,
+                on=(RoomPlace.room == Room.room_id),
+            )
+            .switch(RoomPlace)
+            .join(
+                Student,
+                JOIN.LEFT_OUTER,
+                on=(Student.place == RoomPlace.place_id),
+            )
+            .where(Room.dorm == dorm_id)
+            .order_by(Room.room_number, RoomPlace.place_number)
         )
-        rows = cursor.fetchall()
     rooms = {}
     for row in rows:
         room = rooms.setdefault(
@@ -337,246 +370,547 @@ def get_rooms(user_id):
     return list(rooms.values())
 
 
+def get_residency_place_candidates(user_id):
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        return _dict_rows(
+            RoomPlace.select(
+                RoomPlace.place_id,
+                RoomPlace.place_number,
+                RoomPlace.is_available.alias("place_available"),
+                Room.room_id,
+                Room.room_number,
+                Room.capacity,
+                Room.is_available.alias("room_available"),
+                Student.student_id.is_null(False).alias("occupied"),
+            )
+            .join(Room, on=(RoomPlace.room == Room.room_id))
+            .switch(RoomPlace)
+            .join(
+                Student,
+                JOIN.LEFT_OUTER,
+                on=(Student.place == RoomPlace.place_id),
+            )
+            .where(Room.dorm == dorm_id)
+            .order_by(Room.floor, Room.room_number, RoomPlace.place_number)
+        )
+
+
 def create_room(user_id, room_number, floor, capacity, is_available):
-    room_number = room_number.strip()
-    if not room_number or len(room_number) > 10:
-        raise ValueError("Номер кімнати має містити від 1 до 10 символів")
-    if not isinstance(capacity, int) or isinstance(capacity, bool) or not 1 <= capacity <= 4:
-        raise ValueError("Місткість кімнати має бути від 1 до 4")
-    with _transaction() as cursor:
-        dorm_id = _admin_dorm_id(cursor, user_id)
-        cursor.execute(
-            """
-            INSERT INTO rooms (dorm_id, room_number, floor, capacity, is_available)
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING room_id
-            """,
-            (dorm_id, room_number, floor, capacity, is_available),
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        room = Room.create(
+            dorm=dorm_id,
+            room_number=room_number,
+            floor=floor,
+            capacity=capacity,
+            is_available=is_available,
         )
-        room_id = cursor.fetchone()["room_id"]
-        cursor.executemany(
-            "INSERT INTO room_places (room_id, place_number) VALUES (%s, %s)",
-            [(room_id, number) for number in range(1, capacity + 1)],
-        )
-        return room_id
+        RoomPlace.insert_many(
+            [
+                {"room": room.room_id, "place_number": number}
+                for number in range(1, capacity + 1)
+            ]
+        ).execute()
+        return room.room_id
 
 
 def update_room(user_id, room_id, room_number, floor, capacity, is_available):
-    room_number = room_number.strip()
-    if not room_number or len(room_number) > 10:
-        raise ValueError("Номер кімнати має містити від 1 до 10 символів")
-    if not isinstance(capacity, int) or isinstance(capacity, bool) or not 1 <= capacity <= 4:
-        raise ValueError("Місткість кімнати має бути від 1 до 4")
-    with _transaction() as cursor:
-        dorm_id = _admin_dorm_id(cursor, user_id)
-        cursor.execute(
-            "SELECT capacity FROM rooms WHERE room_id = %s AND dorm_id = %s FOR UPDATE",
-            (room_id, dorm_id),
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        room = (
+            Room.select(Room.capacity)
+            .where((Room.room_id == room_id) & (Room.dorm == dorm_id))
+            .for_update()
+            .first()
         )
-        room = cursor.fetchone()
         if room is None:
             raise ValueError("Кімнату не знайдено")
-        previous_capacity = room["capacity"]
+
+        previous_capacity = room.capacity
         if capacity < previous_capacity:
-            cursor.execute(
-                """
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM room_places AS p
-                    WHERE p.room_id = %s AND p.place_number > %s
-                      AND (
-                          EXISTS (SELECT 1 FROM students s WHERE s.place_id = p.place_id)
-                          OR EXISTS (SELECT 1 FROM residencies h WHERE h.place_id = p.place_id)
-                      )
-                ) AS in_use
-                """,
-                (room_id, capacity),
+            used_places = RoomPlace.select(RoomPlace.place_id).where(
+                (RoomPlace.room == room_id)
+                & (RoomPlace.place_number > capacity)
+                & (
+                    fn.EXISTS(
+                        Student.select(SQL("1")).where(
+                            Student.place == RoomPlace.place_id
+                        )
+                    )
+                    | fn.EXISTS(
+                        Residency.select(SQL("1")).where(
+                            Residency.place == RoomPlace.place_id
+                        )
+                    )
+                )
             )
-            if cursor.fetchone()["in_use"]:
-                raise ValueError("Не можна зменшити місткість: місця використовуються або є в історії")
-        cursor.execute(
-            """
-            UPDATE rooms
-            SET room_number = %s, floor = %s, capacity = %s, is_available = %s
-            WHERE room_id = %s AND dorm_id = %s
-            """,
-            (room_number, floor, capacity, is_available, room_id, dorm_id),
-        )
-        cursor.execute(
-            """
-            UPDATE room_places
-            SET is_available = FALSE
-            WHERE room_id = %s AND place_number > %s
-            """,
-            (room_id, capacity),
-        )
+            if used_places.exists():
+                raise ValueError(
+                    "Не можна зменшити місткість: місця використовуються або є в історії"
+                )
+
+        Room.update(
+            room_number=room_number,
+            floor=floor,
+            capacity=capacity,
+            is_available=is_available,
+        ).where((Room.room_id == room_id) & (Room.dorm == dorm_id)).execute()
+        RoomPlace.update(is_available=False).where(
+            (RoomPlace.room == room_id) & (RoomPlace.place_number > capacity)
+        ).execute()
         if capacity > previous_capacity:
-            cursor.execute(
-                """
-                UPDATE room_places
-                SET is_available = TRUE
-                WHERE room_id = %s AND place_number > %s AND place_number <= %s
-                """,
-                (room_id, previous_capacity, capacity),
-            )
+            RoomPlace.update(is_available=True).where(
+                (RoomPlace.room == room_id)
+                & (RoomPlace.place_number > previous_capacity)
+                & (RoomPlace.place_number <= capacity)
+            ).execute()
 
 
 def get_residencies(user_id, history=False):
-    with _transaction() as cursor:
-        actor = _actor(cursor)
-        if actor["user_id"] != user_id:
-            raise PermissionError("Не можна переглядати поселення іншого користувача")
-        cursor.execute(
-            "SELECT dorm_id FROM dorm_admins WHERE user_id = %s",
-            (user_id,),
+    with _transaction():
+        _assert_actor(
+            user_id,
+            "Не можна переглядати поселення іншого користувача",
         )
-        admin = cursor.fetchone()
-        if admin:
-            dorm_id = admin["dorm_id"]
-            cursor.execute(
-                """
-                SELECT h.residency_id, h.student_id,
-                       CONCAT_WS(' ', u.first_name, u.last_name) AS resident_name,
-                       r.dorm_id, h.room_id, r.room_number, h.place_id, p.place_number,
-                       h.started_at, h.ended_at, h.start_reason, h.end_reason
-                FROM residencies AS h
-                JOIN students AS s ON s.student_id = h.student_id
-                JOIN users AS u ON u.user_id = s.user_id
-                JOIN rooms AS r ON r.room_id = h.room_id
-                JOIN room_places AS p ON p.place_id = h.place_id
-                WHERE r.dorm_id = %s AND (%s OR h.ended_at IS NULL)
-                ORDER BY h.started_at DESC, h.residency_id DESC
-                """,
-                (dorm_id, history),
+        admin = DormAdmin.get_or_none(DormAdmin.user_id == user_id)
+        query = (
+            Residency.select(
+                Residency.residency_id,
+                Residency.student.alias("student_id"),
+                fn.CONCAT_WS(" ", User.first_name, User.last_name).alias(
+                    "resident_name"
+                ),
+                Room.dorm.alias("dorm_id"),
+                Residency.room.alias("room_id"),
+                Room.room_number,
+                Residency.place.alias("place_id"),
+                RoomPlace.place_number,
+                Residency.started_at,
+                Residency.ended_at,
+                Residency.start_reason,
+                Residency.end_reason,
             )
+            .join(Student)
+            .join(User)
+            .switch(Residency)
+            .join(Room)
+            .switch(Residency)
+            .join(RoomPlace)
+        )
+        if admin is not None:
+            query = query.where(Room.dorm == admin.dorm_id)
         else:
-            student_id = _resident(cursor, user_id)
-            cursor.execute(
-                """
-                SELECT h.residency_id, h.student_id,
-                       CONCAT_WS(' ', u.first_name, u.last_name) AS resident_name,
-                       r.dorm_id, h.room_id, r.room_number, h.place_id, p.place_number,
-                       h.started_at, h.ended_at, h.start_reason, h.end_reason
-                FROM residencies AS h
-                JOIN students AS s ON s.student_id = h.student_id
-                JOIN users AS u ON u.user_id = s.user_id
-                JOIN rooms AS r ON r.room_id = h.room_id
-                JOIN room_places AS p ON p.place_id = h.place_id
-                WHERE h.student_id = %s AND (%s OR h.ended_at IS NULL)
-                ORDER BY h.started_at DESC, h.residency_id DESC
-                """,
-                (student_id, history),
+            student_id = _resident(user_id)
+            query = query.where(Residency.student == student_id)
+        if not history:
+            query = query.where(Residency.ended_at.is_null(True))
+        return _dict_rows(
+            query.order_by(Residency.started_at.desc(), Residency.residency_id.desc())
+        )
+
+
+def get_my_room(user_id):
+    with _transaction():
+        _assert_actor(user_id, "Не можна переглядати дані іншого користувача")
+        student = _first_dict(
+            Student.select(
+                Student.student_id,
+                Student.room.alias("room_id"),
+                Student.place.alias("place_id"),
+                RoomPlace.place_number,
+                Room.room_number,
+                Room.floor,
+                Dorm.dorm_number,
+                Dorm.address,
             )
-        return cursor.fetchall()
+            .join(
+                RoomPlace,
+                JOIN.LEFT_OUTER,
+                on=(Student.place == RoomPlace.place_id),
+            )
+            .switch(Student)
+            .join(Room, JOIN.LEFT_OUTER, on=(Student.room == Room.room_id))
+            .switch(Room)
+            .join(Dorm, JOIN.LEFT_OUTER, on=(Room.dorm == Dorm.dorm_id))
+            .where(Student.user == user_id)
+        )
+        if student is None:
+            return {"student": None, "room": None, "roommates": []}
+        if student["room_id"] is None:
+            return {"student": student, "room": None, "roommates": []}
+
+        roommates = _dict_rows(
+            Student.select(
+                Student.student_id,
+                User.user_id,
+                User.first_name,
+                User.last_name,
+                User.email,
+                Student.room.alias("room_id"),
+                RoomPlace.place_number,
+            )
+            .join(User)
+            .switch(Student)
+            .join(
+                RoomPlace,
+                JOIN.LEFT_OUTER,
+                on=(Student.place == RoomPlace.place_id),
+            )
+            .where(Student.room == student["room_id"])
+            .order_by(User.last_name, User.first_name, Student.student_id)
+        )
+        room = {
+            "room_id": student["room_id"],
+            "room_number": student["room_number"],
+            "floor": student["floor"],
+            "dorm_number": student["dorm_number"],
+            "address": student["address"],
+        }
+        return {"student": student, "room": room, "roommates": roommates}
+
+
+def get_publications(user_id, kind):
+    if kind != "announcements":
+        raise ValueError("Невідомий тип публікації")
+    with _transaction():
+        dorm_id = _user_dorm_id(user_id)
+        return _dict_rows(
+            Announcement.select(
+                Announcement.id,
+                Announcement.title,
+                Announcement.body,
+                Announcement.created_at,
+                Dorm.dorm_number,
+                Dorm.address.alias("dorm_address"),
+                fn.CONCAT_WS(" ", User.first_name, User.last_name).alias(
+                    "author_name"
+                ),
+            )
+            .join(Dorm, on=(Announcement.dorm == Dorm.dorm_id))
+            .switch(Announcement)
+            .join(User, on=(Announcement.author == User.user_id))
+            .where(Announcement.dorm == dorm_id)
+            .order_by(Announcement.created_at.desc(), Announcement.id.desc())
+        )
+
+
+def get_parking_slots(user_id):
+    with _transaction():
+        dorm_id = _user_dorm_id(user_id)
+        return _dict_rows(
+            ParkingSlot.select(
+                ParkingSlot.parking_slot_id,
+                ParkingSlot.dorm_id,
+                ParkingSlot.user_id,
+                ParkingSlot.slot_number,
+                User.first_name,
+                User.last_name,
+                Dorm.dorm_number,
+            )
+            .join(Dorm, on=(ParkingSlot.dorm_id == Dorm.dorm_id))
+            .switch(ParkingSlot)
+            .join(
+                User,
+                JOIN.LEFT_OUTER,
+                on=(ParkingSlot.user_id == User.user_id),
+            )
+            .where(ParkingSlot.dorm_id == dorm_id)
+            .order_by(ParkingSlot.slot_number)
+        )
+
+
+def get_request_categories(user_id):
+    with _transaction():
+        _assert_actor(
+            user_id,
+            "Не можна переглядати дані іншого користувача",
+        )
+        return [
+            row[0]
+            for row in RequestCategory.select(RequestCategory.name)
+            .order_by(RequestCategory.sort_order, RequestCategory.name)
+            .tuples()
+        ]
+
+
+def get_request_statuses(user_id):
+    with _transaction():
+        _assert_actor(
+            user_id,
+            "Не можна переглядати дані іншого користувача",
+        )
+        return [
+            row[0]
+            for row in RequestStatus.select(RequestStatus.name)
+            .order_by(RequestStatus.sort_order, RequestStatus.name)
+            .tuples()
+        ]
+
+
+def get_requests(user_id, status="Усі"):
+    with _transaction():
+        _assert_actor(user_id, "Не можна переглядати звернення іншого користувача")
+        admin = DormAdmin.get_or_none(DormAdmin.user_id == user_id)
+        query = (
+            MaintenanceRequest.select(
+                MaintenanceRequest.request_id,
+                MaintenanceRequest.dorm.alias("dorm_id"),
+                MaintenanceRequest.room.alias("room_id"),
+                MaintenanceRequest.author.alias("author_id"),
+                MaintenanceRequest.category.alias("category"),
+                MaintenanceRequest.description,
+                MaintenanceRequest.status.alias("status"),
+                MaintenanceRequest.response,
+                MaintenanceRequest.created_at,
+                MaintenanceRequest.updated_at,
+                Room.room_number,
+                fn.CONCAT_WS(" ", User.first_name, User.last_name).alias(
+                    "author_name"
+                ),
+            )
+            .join(Room, on=(MaintenanceRequest.room == Room.room_id))
+            .switch(MaintenanceRequest)
+            .join(User, on=(MaintenanceRequest.author == User.user_id))
+        )
+        if admin is not None:
+            query = query.where(MaintenanceRequest.dorm == admin.dorm_id)
+        else:
+            query = query.where(MaintenanceRequest.author == user_id)
+        if status != "Усі":
+            query = query.where(MaintenanceRequest.status == status)
+        rows = _dict_rows(
+            query.order_by(
+                MaintenanceRequest.created_at.desc(),
+                MaintenanceRequest.request_id.desc(),
+            )
+        )
+
+        if rows:
+            histories = _dict_rows(
+                RequestStatusHistory.select(
+                    RequestStatusHistory.history_id,
+                    RequestStatusHistory.request.alias("request_id"),
+                    RequestStatusHistory.changed_by.alias("changed_by"),
+                    RequestStatusHistory.status.alias("status"),
+                    RequestStatusHistory.response,
+                    RequestStatusHistory.changed_at,
+                    fn.CONCAT_WS(" ", User.first_name, User.last_name).alias(
+                        "changed_by_name"
+                    ),
+                )
+                .join(User)
+                .where(
+                    RequestStatusHistory.request.in_(
+                        [row["request_id"] for row in rows]
+                    )
+                )
+                .order_by(
+                    RequestStatusHistory.changed_at,
+                    RequestStatusHistory.history_id,
+                )
+            )
+            history_by_request = {}
+            for history_row in histories:
+                history_by_request.setdefault(history_row["request_id"], []).append(
+                    history_row
+                )
+            for row in rows:
+                row["history"] = history_by_request.get(row["request_id"], [])
+        return rows
+
+
+def get_repeated_request_report(user_id):
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        return _execute_dicts(
+            """
+            WITH request_stats AS (
+                SELECT q.category,
+                       r.floor,
+                       COUNT(*)::int AS request_count,
+                       COUNT(DISTINCT q.author_id)::int AS resident_count
+                FROM maintenance_requests AS q
+                JOIN rooms AS r
+                  ON r.room_id = q.room_id
+                 AND r.dorm_id = q.dorm_id
+                JOIN users AS u ON u.user_id = q.author_id
+                JOIN dorms AS d ON d.dorm_id = q.dorm_id
+                WHERE q.dorm_id = %s
+                GROUP BY q.category, r.floor
+                HAVING COUNT(*) >= 2
+            ),
+            ranked_requests AS (
+                SELECT request_stats.*,
+                       RANK() OVER (
+                           PARTITION BY category
+                           ORDER BY request_count DESC, resident_count DESC
+                       ) AS category_rank
+                FROM request_stats
+            )
+            SELECT category, floor, request_count, resident_count, category_rank
+            FROM ranked_requests
+            ORDER BY request_count DESC, category, floor
+            """,
+            (dorm_id,),
+        )
+
+
+def get_admin_dorm(user_id):
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        dorm = _first_dict(
+            Dorm.select(Dorm.dorm_id, Dorm.dorm_number, Dorm.address).where(
+                Dorm.dorm_id == dorm_id
+            )
+        )
+        if dorm is None:
+            raise RuntimeError("Гуртожиток адміністратора не знайдено")
+        return dorm
+
+
+def get_room_occupancy_report(user_id):
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        return _execute_dicts(
+            """
+            SELECT d.dorm_number, r.room_id, r.room_number, r.floor, r.capacity,
+                   COUNT(DISTINCT s.student_id)::int AS resident_count,
+                   (r.capacity - COUNT(DISTINCT s.student_id))::int AS free_places
+            FROM dorms AS d
+            JOIN rooms AS r ON r.dorm_id = d.dorm_id
+            LEFT JOIN students AS s ON s.room_id = r.room_id
+            LEFT JOIN users AS u ON u.user_id = s.user_id
+            WHERE d.dorm_id = %s AND r.capacity <= 4
+            GROUP BY d.dorm_id, d.dorm_number,
+                     r.room_id, r.room_number, r.floor, r.capacity
+            HAVING COUNT(DISTINCT s.student_id) <= r.capacity
+            ORDER BY r.floor, r.room_number, r.room_id
+            """,
+            (dorm_id,),
+        )
+
+
+def get_vacancy_application_report(user_id):
+    with _transaction():
+        _admin_dorm_id(user_id)
+        return _execute_dicts(
+            """
+            SELECT v.vacancy_id, v.company_name, v.job_name,
+                   COUNT(a.application_id)::int AS total_applications,
+                   COUNT(DISTINCT a.student_id)::int AS applicant_count,
+                   COUNT(*) FILTER (WHERE a.status = 'submitted')::int AS submitted_count,
+                   COUNT(*) FILTER (WHERE a.status = 'accepted')::int AS accepted_count,
+                   COUNT(*) FILTER (WHERE a.status = 'rejected')::int AS rejected_count
+            FROM vacancies AS v
+            LEFT JOIN applications AS a ON a.vacancy_id = v.vacancy_id
+            GROUP BY v.vacancy_id, v.company_name, v.job_name
+            ORDER BY total_applications DESC, v.company_name, v.job_name
+            """
+        )
 
 
 def assign_residency(user_id, student_id, place_id, reason):
-    reason = reason.strip()
-    if not reason or len(reason) > 1000:
-        raise ValueError("Причина поселення: заповніть поле (до 1000 символів)")
-    with _transaction() as cursor:
-        dorm_id = _admin_dorm_id(cursor, user_id)
-        cursor.execute(
-            """
-            SELECT s.student_id, s.room_id, s.place_id
-            FROM students AS s
-            JOIN users AS u ON u.user_id = s.user_id
-            WHERE s.student_id = %s AND u.dorm_id = %s
-            FOR UPDATE OF s
-            """,
-            (student_id, dorm_id),
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        student = (
+            Student.select()
+            .join(User)
+            .where(
+                (Student.student_id == student_id)
+                & (User.dorm == dorm_id)
+            )
+            .for_update()
+            .first()
         )
-        student = cursor.fetchone()
         if student is None:
             raise ValueError("Мешканця не знайдено у вашому гуртожитку")
-        cursor.execute(
-            """
-            SELECT p.room_id, p.place_number, p.is_available, r.dorm_id,
-                   r.capacity, r.is_available AS room_available
-            FROM room_places AS p
-            JOIN rooms AS r ON r.room_id = p.room_id
-            WHERE p.place_id = %s
-            FOR UPDATE OF r, p
-            """,
-            (place_id,),
+
+        place = (
+            RoomPlace.select(
+                RoomPlace.place_id,
+                RoomPlace.room.alias("room_id"),
+                RoomPlace.place_number,
+                RoomPlace.is_available.alias("place_available"),
+                Room.room_number,
+                Room.dorm.alias("dorm_id"),
+                Room.capacity,
+                Room.is_available.alias("room_available"),
+            )
+            .join(Room)
+            .where(RoomPlace.place_id == place_id)
+            .for_update()
+            .dicts()
+            .first()
         )
-        place = cursor.fetchone()
         if place is None or place["dorm_id"] != dorm_id:
             raise ValueError("Місце не належить вашому гуртожитку")
-        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", (place["room_id"], place_id))
-        if not place["room_available"] or not place["is_available"]:
+
+        database.execute_sql(
+            "SELECT pg_advisory_xact_lock(%s, %s)",
+            (place["room_id"], place_id),
+        )
+        if not place["room_available"] or not place["place_available"]:
             raise ValueError("Кімната або місце закриті для поселення")
         if place["place_number"] > place["capacity"]:
             raise ValueError("Місце розташоване за межами місткості кімнати")
-        cursor.execute(
-            "SELECT 1 FROM students WHERE place_id = %s AND student_id <> %s",
-            (place_id, student_id),
-        )
-        if cursor.fetchone():
+        if Student.select().where(
+            (Student.place == place_id) & (Student.student_id != student_id)
+        ).exists():
             raise ValueError("Це місце вже зайняте")
-        if student["place_id"] == place_id:
+        if student.place_id == place_id:
             raise ValueError("Мешканець уже проживає на цьому місці")
 
-        cursor.execute(
-            """
-            UPDATE residencies
-            SET ended_at = CURRENT_TIMESTAMP, ended_by = %s,
-                end_reason = 'Переселення'
-            WHERE student_id = %s AND ended_at IS NULL
-            """,
-            (user_id, student_id),
+        Residency.update(
+            ended_at=fn.NOW(),
+            ended_by=user_id,
+            end_reason="Переселення",
+        ).where(
+            (Residency.student == student_id)
+            & Residency.ended_at.is_null(True)
+        ).execute()
+        residency = Residency.create(
+            student=student_id,
+            room=place["room_id"],
+            place=place_id,
+            started_by=user_id,
+            start_reason=reason,
         )
-        cursor.execute(
-            """
-            INSERT INTO residencies
-                (student_id, room_id, place_id, started_by, start_reason)
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING residency_id
-            """,
-            (student_id, place["room_id"], place_id, user_id, reason),
-        )
-        residency_id = cursor.fetchone()["residency_id"]
-        cursor.execute(
-            "UPDATE students SET room_id = %s, place_id = %s WHERE student_id = %s",
-            (place["room_id"], place_id, student_id),
-        )
-        return residency_id
+        Student.update(room=place["room_id"], place=place_id).where(
+            Student.student_id == student_id
+        ).execute()
+        return residency.residency_id
 
 
 def checkout_resident(user_id, student_id, reason):
-    reason = reason.strip()
-    if not reason or len(reason) > 1000:
-        raise ValueError("Причина виселення: заповніть поле (до 1000 символів)")
-    with _transaction() as cursor:
-        dorm_id = _admin_dorm_id(cursor, user_id)
-        cursor.execute(
-            """
-            SELECT s.student_id, s.place_id
-            FROM students AS s
-            JOIN users AS u ON u.user_id = s.user_id
-            JOIN rooms AS r ON r.room_id = s.room_id
-            WHERE s.student_id = %s AND r.dorm_id = %s
-            FOR UPDATE OF s
-            """,
-            (student_id, dorm_id),
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        student = (
+            Student.select()
+            .join(Room, on=(Student.room == Room.room_id))
+            .where(
+                (Student.student_id == student_id)
+                & (Room.dorm == dorm_id)
+            )
+            .for_update()
+            .first()
         )
-        student = cursor.fetchone()
-        if student is None or student["place_id"] is None:
+        if student is None or student.place_id is None:
             raise ValueError("Мешканця не знайдено або він не заселений")
-        cursor.execute(
-            """
-            UPDATE residencies
-            SET ended_at = CURRENT_TIMESTAMP, ended_by = %s, end_reason = %s
-            WHERE student_id = %s AND ended_at IS NULL
-            """,
-            (user_id, reason, student_id),
-        )
-        if cursor.rowcount != 1:
+
+        ended = Residency.update(
+            ended_at=fn.NOW(),
+            ended_by=user_id,
+            end_reason=reason,
+        ).where(
+            (Residency.student == student_id)
+            & Residency.ended_at.is_null(True)
+        ).execute()
+        if ended != 1:
             raise ValueError("Не знайдено активний запис про поселення")
-        cursor.execute(
-            "UPDATE students SET room_id = NULL, place_id = NULL WHERE student_id = %s",
-            (student_id,),
-        )
+        Student.update(room=None, place=None).where(
+            Student.student_id == student_id
+        ).execute()
 
 
 def setup_first_admin(dorm_number, address, first_name, last_name, email):
@@ -600,37 +934,24 @@ def setup_first_admin(dorm_number, address, first_name, last_name, email):
     if not email or len(email) > 150:
         raise ValueError("Email: заповніть поле (до 150 символів)")
 
-    with _transaction() as cursor:
-        cursor.execute("LOCK TABLE dorm_admins IN EXCLUSIVE MODE")
-        cursor.execute("SELECT 1 FROM dorm_admins LIMIT 1")
-        if cursor.fetchone():
-            raise ValueError("Адміністратора вже налаштовано. Використайте наявний акаунт.")
-        cursor.execute(
-            """
-            INSERT INTO dorms (dorm_number, address)
-            VALUES (%s, %s)
-            ON CONFLICT (dorm_number) DO NOTHING
-            """,
-            (dorm_number, address),
-        )
-        cursor.execute(
-            "SELECT dorm_id, address FROM dorms WHERE dorm_number = %s",
-            (dorm_number,),
-        )
-        dorm = cursor.fetchone()
-        if dorm["address"] != address:
+    with _transaction():
+        database.execute_sql("LOCK TABLE dorm_admins IN EXCLUSIVE MODE")
+        if DormAdmin.select().exists():
+            raise ValueError(
+                "Адміністратора вже налаштовано. Використайте наявний акаунт."
+            )
+
+        dorm = Dorm.get_or_none(Dorm.dorm_number == dorm_number)
+        if dorm is None:
+            dorm = Dorm.create(dorm_number=dorm_number, address=address)
+        elif dorm.address != address:
             raise ValueError("Гуртожиток із цим номером уже має іншу адресу")
-        cursor.execute(
-            """
-            INSERT INTO users (first_name, last_name, email, dorm_id)
-            VALUES (%s, %s, %s, %s)
-            RETURNING user_id
-            """,
-            (first_name, last_name, email, dorm["dorm_id"]),
+
+        user = User.create(
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+            dorm=dorm.dorm_id,
         )
-        user_id = cursor.fetchone()["user_id"]
-        cursor.execute(
-            "INSERT INTO dorm_admins (user_id, dorm_id) VALUES (%s, %s)",
-            (user_id, dorm["dorm_id"]),
-        )
-        return user_id
+        DormAdmin.create(user_id=user.user_id, dorm_id=dorm.dorm_id)
+        return user.user_id

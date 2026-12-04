@@ -8,14 +8,15 @@ class RoomPage(ctk.CTkScrollableFrame):
         super().__init__(master, fg_color="transparent")
         theme.page_title(self, "Моя кімната")
 
-        student = repo.get_student_for_user(user["user_id"])
-        room = repo.get_room_info(student["room_id"]) if student and student["room_id"] else None
+        room_info = repo.get_my_room(user["user_id"])
+        student = room_info["student"]
+        room = room_info["room"]
         if room is None:
             ctk.CTkLabel(self, text="Ви не заселені в жодну кімнату.",
                          text_color=theme.MUTED).pack(padx=24, anchor="w")
             return
 
-        roommates = repo.get_roommates(room["room_id"])
+        roommates = room_info["roommates"]
 
         info = theme.card(self)
         ctk.CTkLabel(info, text=f"Кімната {room['room_number']}", font=theme.font(22, bold=True)).pack(

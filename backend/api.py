@@ -1,12 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-import psycopg2
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from peewee import DatabaseError
 
 from backend import repository
-from backend.routes import auth, residents, residencies, rooms, users
+from backend.database import initialize_database
+from backend.routes import auth, community, residents, residencies, rooms, users
 from migrate import run as run_migrations
 
 
@@ -16,9 +17,10 @@ logger = logging.getLogger("dormhub.api")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        initialize_database()
         run_migrations()
         repository.check_database_connection()
-    except psycopg2.Error as error:
+    except DatabaseError as error:
         logger.exception("API startup database check failed")
         raise RuntimeError("API cannot start because PostgreSQL is unavailable") from error
     yield
@@ -54,13 +56,24 @@ async def runtime_error_handler(request: Request, error: RuntimeError):
     )
 
 
-@app.exception_handler(psycopg2.Error)
-async def database_error_handler(request: Request, error: psycopg2.Error):
+def _postgres_error_code(error):
+    current = error
+    while current is not None:
+        code = getattr(current, "sqlstate", None) or getattr(current, "pgcode", None)
+        if code:
+            return code
+        current = current.__cause__ or current.__context__
+    return None
+
+
+@app.exception_handler(DatabaseError)
+async def database_error_handler(request: Request, error: DatabaseError):
     logger.exception("PostgreSQL operation failed")
-    if error.pgcode == "23505":
+    code = _postgres_error_code(error)
+    if code == "23505":
         status_code = 409
         detail = "A record with the same unique value already exists."
-    elif error.pgcode in {"23503", "23514"}:
+    elif code in {"23503", "23514"}:
         status_code = 422
         detail = "The database rejected the supplied data."
     else:
@@ -78,7 +91,7 @@ def liveness():
 def readiness():
     try:
         repository.check_database_connection()
-    except (RuntimeError, psycopg2.Error) as error:
+    except (RuntimeError, DatabaseError):
         logger.exception("Readiness database check failed")
         return JSONResponse(
             status_code=503,
@@ -92,3 +105,4 @@ app.include_router(users.router)
 app.include_router(residents.router)
 app.include_router(rooms.router)
 app.include_router(residencies.router)
+app.include_router(community.router)

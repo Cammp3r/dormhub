@@ -1,6 +1,7 @@
 import json
 import os
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -108,4 +109,97 @@ def update_profile(user_id, first_name, last_name, email):
         first_name=first_name,
         last_name=last_name,
         email=email,
+    )
+
+
+def get_available_residency_places():
+    return _request("GET", "/residencies/available-places")
+
+
+def get_rooms():
+    return _request("GET", "/rooms")
+
+
+def get_residents(search=None, room_id=None, limit=50, offset=0):
+    query = {
+        "limit": limit,
+        "offset": offset,
+    }
+    if search:
+        query["search"] = search
+    if room_id is not None:
+        query["room_id"] = room_id
+    return _request("GET", f"/residents?{urlencode(query)}")
+
+
+def get_residencies(history=False):
+    return _request("GET", f"/residencies?{urlencode({'history': str(history).lower()})}")
+
+
+def get_my_room(user_id):
+    if _current_user is None or _current_user["user_id"] != user_id:
+        raise PermissionError("Не можна переглядати дані іншого користувача")
+    return _request("GET", "/residents/me/room")
+
+
+def get_publications(kind):
+    if kind != "announcements":
+        raise ValueError("Невідомий тип публікації")
+    return _request("GET", "/announcements")
+
+
+def get_parking_slots():
+    return _request("GET", "/parking")
+
+
+def get_request_categories():
+    return _request("GET", "/requests/categories")
+
+
+def get_request_statuses():
+    return _request("GET", "/requests/statuses")
+
+
+def get_requests(admin=False, status="Усі"):
+    query = urlencode({"status": status})
+    return _request("GET", f"/requests?{query}")
+
+
+def get_repeated_request_report():
+    return _request("GET", "/requests/repeated-report")
+
+
+def get_admin_dorm():
+    return _request("GET", "/admin/dorm")
+
+
+def get_admin_rooms():
+    return get_rooms()
+
+
+def get_admin_residents(search="", room_id=None, limit=50, offset=0):
+    return get_residents(search, room_id, limit, offset)
+
+
+def get_room_occupancy_report():
+    return _request("GET", "/rooms/occupancy-report")
+
+
+def get_vacancy_application_report():
+    return _request("GET", "/vacancy-analytics")
+
+
+def assign_residency(student_id, place_id, reason):
+    return _request(
+        "POST",
+        "/residencies",
+        {"student_id": student_id, "place_id": place_id, "reason": reason},
+    )
+
+
+def checkout_resident(student_id, reason):
+    return _request(
+        "POST",
+        f"/residencies/{student_id}/checkout",
+        {"reason": reason},
     )
