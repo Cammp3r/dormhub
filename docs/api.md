@@ -18,7 +18,10 @@ at `/docs`.
 | `GET` | `/rooms`, `/residencies` | Read rooms and residency records |
 | `POST` / `PATCH` | `/rooms` and `/rooms/{room_id}` | Create or update a room and its places |
 | `POST` | `/residencies` and `/residencies/{student_id}/checkout` | Assign or check out a resident |
-| `GET` | `/announcements`, `/parking`, `/requests` | Read community and maintenance data |
+| `GET` | `/parking`, `/requests` | Read parking and maintenance data |
+| `GET` | `/vacancies` | List vacancies and the current resident's application statuses |
+| `POST` | `/vacancies/{vacancy_id}/applications` | Submit an application as a resident |
+| `POST` | `/admin/vacancies` | Create a vacancy as an administrator |
 | `GET` | `/admin/dorm`, `/rooms/occupancy-report`, `/requests/repeated-report`, `/vacancy-analytics` | Administrator reports |
 
 Except for login and health checks, requests require
@@ -63,6 +66,21 @@ Content-Type: application/json
 
 Successful response: `201 {"residency_id": 34}`.
 
+Vacancy creation:
+
+```http
+POST /admin/vacancies
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"company_name": "Example", "job_name": "Assistant"}
+```
+
+Successful response: `201 {"vacancy_id": 12}`. Residents apply with
+`POST /vacancies/12/applications`; a successful response is
+`201 {"application_id": 34}`. A resident cannot apply for the same vacancy
+twice; PostgreSQL's unique constraint returns `409 Conflict`.
+
 ## Database access
 
 Peewee models in `backend/models.py` map the existing PostgreSQL schema. Standard
@@ -71,3 +89,6 @@ queries remain parameterized SQL.
 
 `psycopg2-binary` remains installed as Peewee's PostgreSQL driver. Application
 code no longer creates psycopg2 connections or cursors directly.
+
+Migration `005_remove_announcements.sql` drops the announcements table and all
+of its data when migrations are applied.

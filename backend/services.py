@@ -36,10 +36,6 @@ def get_my_room(user_id):
     return _as_user(user_id, repository.get_my_room)
 
 
-def get_publications(user_id, kind):
-    return _as_user(user_id, repository.get_publications, kind)
-
-
 def get_parking_slots(user_id):
     return _as_user(user_id, repository.get_parking_slots)
 
@@ -70,6 +66,27 @@ def get_room_occupancy_report(user_id):
 
 def get_vacancy_application_report(user_id):
     return _as_user(user_id, repository.get_vacancy_application_report)
+
+
+def get_vacancies(user_id):
+    return _as_user(user_id, repository.get_vacancies)
+
+
+def apply_for_vacancy(user_id, vacancy_id):
+    return _as_user(user_id, repository.apply_for_vacancy, vacancy_id)
+
+
+def create_vacancy(user_id, payload):
+    company_name = payload.company_name.strip()
+    job_name = payload.job_name.strip()
+    if not company_name or not job_name:
+        raise ValueError("Заповніть назву компанії та вакансії")
+    return _as_user(
+        user_id,
+        repository.create_vacancy,
+        company_name,
+        job_name,
+    )
 
 
 def get_rooms(user_id):

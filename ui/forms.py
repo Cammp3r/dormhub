@@ -58,6 +58,7 @@ class Form(ctk.CTkToplevel):
         self.on_save = on_save
         self.on_saved = on_saved
         self.page = parent
+        self.protocol("WM_DELETE_WINDOW", self.close)
         panel = ctk.CTkScrollableFrame(self)
         panel.pack(fill='both', expand=True, padx=12, pady=12)
         for key, caption, value, options in fields:
@@ -74,8 +75,18 @@ class Form(ctk.CTkToplevel):
                 widget.insert(0, value)
             widget.pack(fill='x', padx=16, pady=(0, 8))
             self.fields[key] = widget
-        ctk.CTkButton(self, text='Зберегти', command=self.save).pack(pady=12)
+        actions = ctk.CTkFrame(self, fg_color='transparent')
+        actions.pack(fill='x', padx=12, pady=12)
+        ctk.CTkButton(actions, text='Скасувати', command=self.close).pack(
+            side='right', padx=(8, 0)
+        )
+        ctk.CTkButton(actions, text='Зберегти', command=self.save).pack(side='right')
         self.after(100, self.grab_set)
+
+    def close(self):
+        if self.grab_current() == self:
+            self.grab_release()
+        self.destroy()
 
     def save(self):
         values = {key: (w.get('1.0', 'end').strip() if isinstance(w, ctk.CTkTextbox) else w.get().strip())
@@ -85,7 +96,7 @@ class Form(ctk.CTkToplevel):
         except (ValueError, RuntimeError, PermissionError) as error:
             show_error(self, error)
             return
-        self.destroy()
+        self.close()
         if self.on_saved:
             try:
                 self.on_saved()

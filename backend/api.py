@@ -7,7 +7,15 @@ from peewee import DatabaseError
 
 from backend import repository
 from backend.database import initialize_database
-from backend.routes import auth, community, residents, residencies, rooms, users
+from backend.routes import (
+    auth,
+    community,
+    residents,
+    residencies,
+    rooms,
+    users,
+    vacancies,
+)
 from migrate import run as run_migrations
 
 
@@ -106,3 +114,4 @@ app.include_router(residents.router)
 app.include_router(rooms.router)
 app.include_router(residencies.router)
 app.include_router(community.router)
+app.include_router(vacancies.router)

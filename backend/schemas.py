@@ -99,3 +99,16 @@ class ResidencyPlaceOption(BaseModel):
     room_id: int
     room_number: str
     place_number: int
+
+
+class VacancyCreate(BaseModel):
+    company_name: str = Field(min_length=1, max_length=100)
+    job_name: str = Field(min_length=1, max_length=100)
+
+
+class VacancyResponse(BaseModel):
+    vacancy_id: int
+    company_name: str
+    job_name: str
+    application_status: str | None
+    can_apply: bool
