@@ -32,6 +32,46 @@ def get_residents(user_id, search, room_id, limit, offset):
     return _as_user(user_id, repository.get_residents, search, room_id, limit, offset)
 
 
+def get_my_room(user_id):
+    return _as_user(user_id, repository.get_my_room)
+
+
+def get_publications(user_id, kind):
+    return _as_user(user_id, repository.get_publications, kind)
+
+
+def get_parking_slots(user_id):
+    return _as_user(user_id, repository.get_parking_slots)
+
+
+def get_request_categories(user_id):
+    return _as_user(user_id, repository.get_request_categories)
+
+
+def get_request_statuses(user_id):
+    return _as_user(user_id, repository.get_request_statuses)
+
+
+def get_requests(user_id, status):
+    return _as_user(user_id, repository.get_requests, status)
+
+
+def get_repeated_request_report(user_id):
+    return _as_user(user_id, repository.get_repeated_request_report)
+
+
+def get_admin_dorm(user_id):
+    return _as_user(user_id, repository.get_admin_dorm)
+
+
+def get_room_occupancy_report(user_id):
+    return _as_user(user_id, repository.get_room_occupancy_report)
+
+
+def get_vacancy_application_report(user_id):
+    return _as_user(user_id, repository.get_vacancy_application_report)
+
+
 def get_rooms(user_id):
     return _as_user(user_id, repository.get_rooms)
 

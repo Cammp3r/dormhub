@@ -1,20 +1,15 @@
 from pathlib import Path
 
-import psycopg2
+from peewee import DatabaseError
 
-from db import get_database_settings
+from backend.database import database, initialize_database
 
 
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 
 
-def connect():
-    settings = get_database_settings()
-    return psycopg2.connect(**settings)
-
-
-def ensure_migration_table(cursor):
-    cursor.execute(
+def ensure_migration_table():
+    database.execute_sql(
         """
         CREATE TABLE IF NOT EXISTS schema_migrations (
             version VARCHAR(255) PRIMARY KEY,
@@ -24,17 +19,16 @@ def ensure_migration_table(cursor):
     )
 
 
-def has_existing_schema(cursor):
-    cursor.execute(
+def has_existing_schema():
+    return database.execute_sql(
         "SELECT to_regclass('public.users') IS NOT NULL "
         "AND to_regclass('public.dorms') IS NOT NULL"
-    )
-    return cursor.fetchone()[0]
+    ).fetchone()[0]
 
 
-def applied_versions(cursor):
-    cursor.execute("SELECT version FROM schema_migrations")
-    return {row[0] for row in cursor.fetchall()}
+def applied_versions():
+    rows = database.execute_sql("SELECT version FROM schema_migrations").fetchall()
+    return {row[0] for row in rows}
 
 
 def run():
@@ -42,14 +36,15 @@ def run():
     if not migration_files:
         raise RuntimeError(f"У каталозі {MIGRATIONS_DIR} немає міграцій")
 
-    with connect() as connection:
-        with connection.cursor() as cursor:
-            ensure_migration_table(cursor)
-            applied = applied_versions(cursor)
+    initialize_database()
+    with database.connection_context():
+        with database.atomic():
+            ensure_migration_table()
+            applied = applied_versions()
 
-            if not applied and has_existing_schema(cursor):
+            if not applied and has_existing_schema():
                 baseline = migration_files[0].name
-                cursor.execute(
+                database.execute_sql(
                     "INSERT INTO schema_migrations (version) VALUES (%s)",
                     (baseline,),
                 )
@@ -61,16 +56,16 @@ def run():
                 if version in applied:
                     continue
                 print(f"Застосування {version}")
-                cursor.execute(migration_file.read_text(encoding="utf-8"))
-                cursor.execute(
+                with database.cursor() as cursor:
+                    cursor.execute(migration_file.read_text(encoding="utf-8"))
+                database.execute_sql(
                     "INSERT INTO schema_migrations (version) VALUES (%s)",
                     (version,),
                 )
-        connection.commit()
 
 
 if __name__ == "__main__":
     try:
         run()
-    except psycopg2.Error as error:
+    except DatabaseError as error:
         raise SystemExit(f"Помилка міграції PostgreSQL: {error}") from error

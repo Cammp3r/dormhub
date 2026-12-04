@@ -14,6 +14,12 @@ at `/docs`.
 | `POST` | `/auth/logout` | Revoke the current session |
 | `GET` | `/users/me` | Read the current user's profile |
 | `PATCH` | `/me/profile` | Update the current user's name and email |
+| `GET` | `/residents/me` and `/residents` | Read the resident profile or the administrator's paginated resident list |
+| `GET` | `/rooms`, `/residencies` | Read rooms and residency records |
+| `POST` / `PATCH` | `/rooms` and `/rooms/{room_id}` | Create or update a room and its places |
+| `POST` | `/residencies` and `/residencies/{student_id}/checkout` | Assign or check out a resident |
+| `GET` | `/announcements`, `/parking`, `/requests` | Read community and maintenance data |
+| `GET` | `/admin/dorm`, `/rooms/occupancy-report`, `/requests/repeated-report`, `/vacancy-analytics` | Administrator reports |
 
 Except for login and health checks, requests require
 `Authorization: Bearer <access_token>`. The backend stores only a hash of the
@@ -33,5 +39,35 @@ Content-Type: application/json
 {"first_name": "Ім’я", "last_name": "Прізвище", "email": "user@example.com"}
 ```
 
-Validation errors return 422, unauthenticated requests 401, forbidden
-operations 403, unique conflicts 409, and backend/database failures 503.
+Room creation:
+
+```http
+POST /rooms
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"room_number": "201", "floor": 2, "capacity": 4, "is_available": true}
+```
+
+Successful response: `201 {"room_id": 12}`.
+
+Residency assignment:
+
+```http
+POST /residencies
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"student_id": 8, "place_id": 21, "reason": "Initial assignment"}
+```
+
+Successful response: `201 {"residency_id": 34}`.
+
+## Database access
+
+Peewee models in `backend/models.py` map the existing PostgreSQL schema. Standard
+CRUD operations use Peewee queries; migration files and analytical CTE/window
+queries remain parameterized SQL.
+
+`psycopg2-binary` remains installed as Peewee's PostgreSQL driver. Application
+code no longer creates psycopg2 connections or cursors directly.

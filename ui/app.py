@@ -1,11 +1,22 @@
 import customtkinter as ctk
 from data import repository as repo
 from ui import theme
+from ui.admin import AdminPage
+from ui.module_a.room import RoomPage
+from ui.module_c.announcements import AnnouncementsPage
+from ui.module_c.parking import ParkingPage
+from ui.module_c.requests_page import RequestsPage
 from ui.module_a.profile import ProfilePage
 from ui.forms import show_error
 
 
-PAGES = [("Профіль", ProfilePage)]
+PAGES = [
+    ("Моя кімната", RoomPage),
+    ("Оголошення", AnnouncementsPage),
+    ("Мої звернення", RequestsPage),
+    ("Паркінг", ParkingPage),
+    ("Профіль", ProfilePage),
+]
 
 
 class App(ctk.CTk):
@@ -85,6 +96,8 @@ class App(ctk.CTk):
 
         self.nav_buttons = {}
         navigation = list(PAGES)
+        if repo.is_dorm_admin(self.user["user_id"]):
+            navigation.insert(0, ("Адміністрування", AdminPage))
         nav = ctk.CTkScrollableFrame(sidebar, fg_color='transparent')
         nav.pack(fill='both', expand=True)
         for text, page_cls in navigation:
@@ -120,7 +133,7 @@ class App(ctk.CTk):
                 return
             self.user.update(fresh_user)
             page_cls(self.content, self.user).pack(fill="both", expand=True)
-        except (RuntimeError, PermissionError, ValueError) as error:
+        except (AttributeError, RuntimeError, PermissionError, ValueError) as error:
             for widget in self.content.winfo_children():
                 widget.destroy()
             show_error(self, error)

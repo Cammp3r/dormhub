@@ -1,7 +1,8 @@
 """Ініціалізація робочих категорій і статусів звернень."""
-from psycopg2 import Error as DatabaseError
+from peewee import DatabaseError
 
-from db import get_db_connection
+from backend.database import transaction
+from backend.models import RequestCategory, RequestStatus
 
 
 REQUEST_CATEGORIES = (
@@ -24,49 +25,25 @@ REQUEST_STATUSES = (
 
 
 def seed_reference_data():
-    connection = get_db_connection()
-    if connection is None:
-        raise RuntimeError("Не вдалося підключитися до бази даних")
-    try:
-        with connection:
-            with connection.cursor() as cursor:
-                cursor.executemany(
-                    """
-                    INSERT INTO request_categories (name, sort_order)
-                    VALUES (%s, %s)
-                    ON CONFLICT (name) DO NOTHING
-                    """,
-                    REQUEST_CATEGORIES,
-                )
-                cursor.executemany(
-                    """
-                    INSERT INTO request_statuses (name, sort_order, is_initial)
-                    VALUES (%s, %s, FALSE)
-                    ON CONFLICT (name) DO NOTHING
-                    """,
-                    REQUEST_STATUSES,
-                )
-                cursor.execute(
-                    """
-                    UPDATE request_statuses
-                    SET is_initial = FALSE
-                    WHERE is_initial AND name <> %s
-                    """,
-                    ("Нова",),
-                )
-                cursor.execute(
-                    """
-                    UPDATE request_statuses
-                    SET is_initial = TRUE
-                    WHERE name = %s AND NOT is_initial
-                    """,
-                    ("Нова",),
-                )
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+    with transaction():
+        RequestCategory.insert_many(
+            [
+                {"name": name, "sort_order": sort_order}
+                for name, sort_order in REQUEST_CATEGORIES
+            ]
+        ).on_conflict_ignore().execute()
+        RequestStatus.insert_many(
+            [
+                {"name": name, "sort_order": sort_order, "is_initial": False}
+                for name, sort_order in REQUEST_STATUSES
+            ]
+        ).on_conflict_ignore().execute()
+        RequestStatus.update(is_initial=False).where(
+            RequestStatus.is_initial & (RequestStatus.name != "Нова")
+        ).execute()
+        RequestStatus.update(is_initial=True).where(
+            (RequestStatus.name == "Нова") & ~RequestStatus.is_initial
+        ).execute()
 
 
 def main():
