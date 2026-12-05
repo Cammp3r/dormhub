@@ -1,9 +1,17 @@
+from datetime import datetime
+
 import customtkinter as ctk
 
 from data import repository as repo
 from ui import theme
 from ui.forms import DataPage, Form, button, label
 from ui.module_c.requests_page import RequestsPage
+
+
+def _format_timestamp(value):
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value.strftime("%d.%m.%Y %H:%M")
 
 
 class DormPage(DataPage):
@@ -185,9 +193,18 @@ class ResidenciesPage(DataPage):
         label(self, 'Історія поселень', bold=True)
         for row in repo.get_residencies(history=True):
             card = theme.card(self)
-            end = row['ended_at'].strftime('%d.%m.%Y %H:%M') if row['ended_at'] else 'проживає'
-            label(card, f"{row['resident_name']}, кімната {row['room_number']}, місце {row['place_number']}", bold=True)
-            label(card, f"{row['started_at']:%d.%m.%Y %H:%M} - {end}\nПричина поселення: {row['start_reason']}")
+            end = _format_timestamp(row['ended_at']) if row['ended_at'] else 'проживає'
+            label(
+                card,
+                f"{row['resident_name']}, кімната {row['room_number']}, "
+                f"місце {row['place_number']}",
+                bold=True,
+            )
+            started = _format_timestamp(row['started_at'])
+            label(
+                card,
+                f"{started} - {end}\nПричина поселення: {row['start_reason']}",
+            )
             if row['end_reason']:
                 label(card, 'Причина завершення: ' + row['end_reason'])
 
