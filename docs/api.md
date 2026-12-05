@@ -1,38 +1,35 @@
-# DormHub REST API
+# REST API DormHub
 
-The API is served by `backend.api:app`; interactive documentation is available
-at `/docs`.
+API запускається з `backend.api:app`; інтерактивна документація доступна
+за адресою `/docs`.
 
-## Endpoints in this phase
+## Маршрути поточного етапу
 
-| Method | Path | Purpose |
+| Метод | Шлях | Призначення |
 | --- | --- | --- |
-| `GET` | `/health/live` | Check that the API process is running |
-| `GET` | `/health/ready` | Check that PostgreSQL is reachable |
-| `POST` | `/auth/login` | Sign in with an active user's first and last name |
-| `GET` | `/auth/me` | Read the current user and administrator flag |
-| `POST` | `/auth/logout` | Revoke the current session |
-| `GET` | `/users/me` | Read the current user's profile |
-| `PATCH` | `/me/profile` | Update the current user's name and email |
-| `GET` | `/residents/me` and `/residents` | Read the resident profile or the administrator's paginated resident list |
-| `GET` | `/rooms`, `/residencies` | Read rooms and residency records |
-| `POST` / `PATCH` | `/rooms` and `/rooms/{room_id}` | Create or update a room and its places |
-| `POST` | `/residencies` and `/residencies/{student_id}/checkout` | Assign or check out a resident |
-| `GET` | `/parking`, `/requests` | Read parking and maintenance data |
-| `GET` | `/vacancies` | List vacancies and the current resident's application statuses |
-| `POST` | `/vacancies/{vacancy_id}/applications` | Submit an application as a resident |
-| `POST` | `/admin/vacancies` | Create a vacancy as an administrator |
-| `GET` | `/admin/dorm`, `/rooms/occupancy-report`, `/requests/repeated-report`, `/vacancy-analytics` | Administrator reports |
+| `GET` | `/health/live` | Перевірити, що процес API працює |
+| `GET` | `/health/ready` | Перевірити доступність PostgreSQL |
+| `POST` | `/auth/login` | Увійти за ім'ям і прізвищем активного користувача |
+| `GET` | `/auth/me` | Отримати поточного користувача та ознаку адміністратора |
+| `POST` | `/auth/logout` | Відкликати поточну сесію |
+| `GET` | `/users/me` | Отримати профіль поточного користувача |
+| `PATCH` | `/me/profile` | Оновити ім'я, прізвище та email користувача |
+| `GET` | `/residents/me` і `/residents` | Отримати профіль мешканця або посторінковий список мешканців для адміністратора |
+| `GET` | `/rooms`, `/residencies` | Переглянути кімнати та записи про поселення |
+| `POST` / `PATCH` | `/rooms` і `/rooms/{room_id}` | Створити або оновити кімнату та її місця |
+| `POST` | `/residencies` і `/residencies/{student_id}/checkout` | Поселити або виселити мешканця |
+| `GET` | `/parking`, `/requests` | Переглянути паркомісця та ремонтні звернення |
+| `GET` | `/vacancies` | Переглянути вакансії та статуси заявок поточного мешканця |
+| `POST` | `/vacancies/{vacancy_id}/applications` | Подати заявку на вакансію від імені мешканця |
+| `POST` | `/admin/vacancies` | Створити вакансію від імені адміністратора |
+| `GET` | `/admin/dorm`, `/rooms/occupancy-report`, `/requests/repeated-report`, `/vacancy-analytics` | Адміністративні звіти |
 
-Except for login and health checks, requests require
-`Authorization: Bearer <access_token>`. The backend stores only a hash of the
-random token. Sessions expire after 8 hours by default; configure
-`API_SESSION_TTL_HOURS` to change this value.
+Усі запити, крім входу та перевірок стану сервісу, потребують заголовка
+`Authorization: Bearer <access_token>`. Backend зберігає лише хеш випадкового
+токена. Типовий термін дії сесії - 8 годин; його можна змінити за допомогою
+параметра `API_SESSION_TTL_HOURS`.
 
-Login is passwordless for the MVP and does not prove a person's identity. Do
-not expose the API to untrusted networks.
-
-Profile request example:
+Приклад запиту для оновлення профілю:
 
 ```http
 PATCH /me/profile
@@ -42,7 +39,7 @@ Content-Type: application/json
 {"first_name": "Ім’я", "last_name": "Прізвище", "email": "user@example.com"}
 ```
 
-Room creation:
+Створення кімнати:
 
 ```http
 POST /rooms
@@ -52,21 +49,21 @@ Content-Type: application/json
 {"room_number": "201", "floor": 2, "capacity": 4, "is_available": true}
 ```
 
-Successful response: `201 {"room_id": 12}`.
+Успішна відповідь: `201 {"room_id": 12}`.
 
-Residency assignment:
+Поселення мешканця:
 
 ```http
 POST /residencies
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
-{"student_id": 8, "place_id": 21, "reason": "Initial assignment"}
+{"student_id": 8, "place_id": 21, "reason": "Початкове поселення"}
 ```
 
-Successful response: `201 {"residency_id": 34}`.
+Успішна відповідь: `201 {"residency_id": 34}`.
 
-Vacancy creation:
+Створення вакансії:
 
 ```http
 POST /admin/vacancies
@@ -76,19 +73,23 @@ Content-Type: application/json
 {"company_name": "Example", "job_name": "Assistant"}
 ```
 
-Successful response: `201 {"vacancy_id": 12}`. Residents apply with
-`POST /vacancies/12/applications`; a successful response is
-`201 {"application_id": 34}`. A resident cannot apply for the same vacancy
-twice; PostgreSQL's unique constraint returns `409 Conflict`.
+Успішна відповідь: `201 {"vacancy_id": 12}`. Мешканець подає заявку запитом
+`POST /vacancies/12/applications`; успішна відповідь -
+`201 {"application_id": 34}`. Мешканець не може подати повторну заявку на ту
+саму вакансію: обмеження унікальності PostgreSQL поверне `409 Conflict`.
 
-## Database access
+## Доступ до бази даних
 
-Peewee models in `backend/models.py` map the existing PostgreSQL schema. Standard
-CRUD operations use Peewee queries; migration files and analytical CTE/window
-queries remain parameterized SQL.
+Моделі Peewee з `backend/models.py` відповідають схемі PostgreSQL. Для
+стандартних операцій CRUD використовуються запити Peewee; міграції та складні
+аналітичні запити з CTE й віконними функціями залишаються параметризованим SQL.
 
-`psycopg2-binary` remains installed as Peewee's PostgreSQL driver. Application
-code no longer creates psycopg2 connections or cursors directly.
+`psycopg2-binary` використовується як драйвер PostgreSQL для Peewee. Код
+застосунку більше не створює напряму підключень або курсорів psycopg2.
 
-Migration `005_remove_announcements.sql` drops the announcements table and all
-of its data when migrations are applied.
+Під час застосування міграцій `005_remove_announcements.sql` видаляє таблицю
+оголошень разом з усіма її даними.
+
+ERD, описи таблиць, обмежень та індексів, а також поведінку транзакцій і
+видалення наведено в [schema.md](./schema.md). SQL і приклади адміністративної
+аналітики описано в [queries.md](./queries.md).
