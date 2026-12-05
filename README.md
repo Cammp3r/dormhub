@@ -70,6 +70,22 @@ Docker Compose запускає три окремі сервіси: PostgreSQL, 
 7. Документація API доступна за адресою `http://localhost:8000/docs`;
    перевірка готовності API - `http://localhost:8000/health/ready`.
 
+### End-to-end smoke-тест
+
+Тест перевіряє готовність API та PostgreSQL, а потім проходить основний сценарій
+мешканця через UI HTTP-клієнт: вхід, профіль, кімната й список вакансій.
+Перед запуском має бути створений адміністратор і тестовий мешканець:
+
+```powershell
+docker compose exec api python seed_demo.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_e2e.py" -v
+```
+
+Для входу за замовчуванням використовуються `Демо Студент`, створені
+`seed_demo.py`. За потреби задайте `E2E_FIRST_NAME` та `E2E_LAST_NAME`;
+якщо API слухає інший host-порт, задайте `API_BASE_URL`.
+Тест не створює вакансій і не змінює дані мешканців; після себе відкликає API-сесію.
+
 Зупинити контейнери, зберігши дані:
 
 ```powershell
