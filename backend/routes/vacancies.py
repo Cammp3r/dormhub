@@ -1,10 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, status
+from fastapi import APIRouter, Depends, Path, Response, status
 
 from backend import services
 from backend.dependencies import current_user_id
-from backend.schemas import VacancyCreate, VacancyResponse
+from backend.schemas import VacancyCreate, VacancyResponse, VacancyUpdate
 
 
 router = APIRouter(tags=["vacancies"])
@@ -34,3 +34,28 @@ def create_vacancy(
 ):
     vacancy_id = services.create_vacancy(user_id, payload)
     return {"vacancy_id": vacancy_id}
+
+
+@router.patch(
+    "/admin/vacancies/{vacancy_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def update_vacancy(
+    payload: VacancyUpdate,
+    vacancy_id: Annotated[int, Path(gt=0)],
+    user_id: Annotated[int, Depends(current_user_id)],
+):
+    services.update_vacancy(user_id, vacancy_id, payload)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/admin/vacancies/{vacancy_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_vacancy(
+    vacancy_id: Annotated[int, Path(gt=0)],
+    user_id: Annotated[int, Depends(current_user_id)],
+):
+    services.delete_vacancy(user_id, vacancy_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -279,6 +279,8 @@ class VacancyAnalyticsPage(DataPage):
                 f"прийнято: {row['accepted_count']}, "
                 f"відхилено: {row['rejected_count']}",
             )
+            button(card, 'Редагувати', lambda r=row: self.edit_vacancy(r))
+            button(card, 'Видалити', lambda r=row: self.delete_vacancy(r))
 
     def create_vacancy(self):
         Form(
@@ -291,6 +293,28 @@ class VacancyAnalyticsPage(DataPage):
             lambda values: repo.create_vacancy(**values),
             self.render,
         )
+
+    def edit_vacancy(self, row):
+        Form(
+            self,
+            'Редагувати вакансію',
+            [
+                ('company_name', 'Назва компанії', row['company_name'], None),
+                ('job_name', 'Назва вакансії', row['job_name'], None),
+            ],
+            lambda values: repo.update_vacancy(row['vacancy_id'], **values),
+            self.render,
+        )
+
+    def delete_vacancy(self, row):
+        confirmed = messagebox.askyesno(
+            'Видалити вакансію',
+            f"Видалити вакансію «{row['job_name']}» від «{row['company_name']}»? "
+            "Усі пов’язані заявки також буде видалено.",
+            parent=self.winfo_toplevel(),
+        )
+        if confirmed:
+            self.run(lambda: repo.delete_vacancy(row['vacancy_id']))
 
 
 class AdminPage(ctk.CTkFrame):

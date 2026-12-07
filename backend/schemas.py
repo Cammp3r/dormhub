@@ -111,6 +111,11 @@ class VacancyCreate(BaseModel):
     job_name: str = Field(min_length=1, max_length=100)
 
 
+class VacancyUpdate(BaseModel):
+    company_name: str | None = Field(default=None, min_length=1, max_length=100)
+    job_name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
 class VacancyResponse(BaseModel):
     vacancy_id: int
     company_name: str
