@@ -953,6 +953,44 @@ def create_vacancy(user_id, company_name, job_name):
         return vacancy.vacancy_id
 
 
+def update_vacancy(user_id, vacancy_id, company_name=None, job_name=None):
+    updates = {}
+    if company_name is not None:
+        updates["company_name"] = company_name
+    if job_name is not None:
+        updates["job_name"] = job_name
+    if not updates:
+        raise ValueError("Укажіть щонайменше одне поле для оновлення")
+
+    with _transaction():
+        _admin_dorm_id(user_id)
+        vacancy = (
+            Vacancy.select(Vacancy.vacancy_id)
+            .where(Vacancy.vacancy_id == vacancy_id)
+            .for_update()
+            .first()
+        )
+        if vacancy is None:
+            raise ValueError("Вакансію не знайдено")
+        Vacancy.update(**updates).where(
+            Vacancy.vacancy_id == vacancy_id
+        ).execute()
+
+
+def delete_vacancy(user_id, vacancy_id):
+    with _transaction():
+        _admin_dorm_id(user_id)
+        vacancy = (
+            Vacancy.select()
+            .where(Vacancy.vacancy_id == vacancy_id)
+            .for_update()
+            .first()
+        )
+        if vacancy is None:
+            raise ValueError("Вакансію не знайдено")
+        vacancy.delete_instance()
+
+
 def assign_residency(user_id, student_id, place_id, reason):
     with _transaction():
         dorm_id = _admin_dorm_id(user_id)

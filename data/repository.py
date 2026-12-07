@@ -233,6 +233,19 @@ def create_vacancy(company_name, job_name):
     )
 
 
+def update_vacancy(vacancy_id, company_name=None, job_name=None):
+    payload = {}
+    if company_name is not None:
+        payload["company_name"] = company_name
+    if job_name is not None:
+        payload["job_name"] = job_name
+    return _request("PATCH", f"/admin/vacancies/{vacancy_id}", payload)
+
+
+def delete_vacancy(vacancy_id):
+    return _request("DELETE", f"/admin/vacancies/{vacancy_id}")
+
+
 def assign_residency(student_id, place_id, reason):
     return _request(
         "POST",

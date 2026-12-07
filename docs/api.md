@@ -24,6 +24,8 @@ API запускається з `backend.api:app`; інтерактивна до
 | `GET` | `/vacancies` | Переглянути вакансії та статуси заявок поточного мешканця |
 | `POST` | `/vacancies/{vacancy_id}/applications` | Подати заявку на вакансію від імені мешканця |
 | `POST` | `/admin/vacancies` | Створити вакансію від імені адміністратора |
+| `PATCH` | `/admin/vacancies/{vacancy_id}` | Частково оновити вакансію (адміністратор) |
+| `DELETE` | `/admin/vacancies/{vacancy_id}` | Видалити вакансію та пов’язані заявки (адміністратор) |
 | `GET` | `/admin/dorm`, `/rooms/occupancy-report`, `/requests/repeated-report`, `/vacancy-analytics` | Адміністративні звіти |
 
 Усі запити, крім входу та перевірок стану сервісу, потребують заголовка
@@ -104,6 +106,23 @@ Content-Type: application/json
 `POST /vacancies/12/applications`; успішна відповідь -
 `201 {"application_id": 34}`. Мешканець не може подати повторну заявку на ту
 саму вакансію: обмеження унікальності PostgreSQL поверне `409 Conflict`.
+
+Адміністратор може змінити лише назву компанії, лише назву посади або обидва
+поля через `PATCH /admin/vacancies/{vacancy_id}`. Успішна відповідь —
+`204 No Content`:
+
+```http
+PATCH /admin/vacancies/12
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"job_name": "Старший помічник"}
+```
+
+Для видалення вакансії адміністратор надсилає
+`DELETE /admin/vacancies/{vacancy_id}`. Успішна відповідь —
+`204 No Content`. Видалення вакансії каскадно видаляє всі її заявки згідно
+з зовнішнім ключем PostgreSQL, тому ця дія незворотна для цих записів.
 
 ## Доступ до бази даних
 

@@ -108,6 +108,32 @@ def create_vacancy(user_id, payload):
     )
 
 
+def update_vacancy(user_id, vacancy_id, payload):
+    company_name = (
+        payload.company_name.strip()
+        if payload.company_name is not None
+        else None
+    )
+    job_name = payload.job_name.strip() if payload.job_name is not None else None
+    if company_name is not None and not company_name:
+        raise ValueError("Назва компанії не може бути порожньою")
+    if job_name is not None and not job_name:
+        raise ValueError("Назва вакансії не може бути порожньою")
+    if company_name is None and job_name is None:
+        raise ValueError("Укажіть щонайменше одне поле для оновлення")
+    return _as_user(
+        user_id,
+        repository.update_vacancy,
+        vacancy_id,
+        company_name,
+        job_name,
+    )
+
+
+def delete_vacancy(user_id, vacancy_id):
+    return _as_user(user_id, repository.delete_vacancy, vacancy_id)
+
+
 def get_rooms(user_id):
     return _as_user(user_id, repository.get_rooms)
 
