@@ -5,7 +5,6 @@ from peewee import (
     CharField,
     DateField,
     DateTimeField,
-    DecimalField,
     ForeignKeyField,
     IntegerField,
     Model,
@@ -43,14 +42,6 @@ class User(BaseModel):
 
     class Meta:
         table_name = "users"
-
-
-class Department(BaseModel):
-    department_id = AutoField()
-    department_name = CharField(max_length=100)
-
-    class Meta:
-        table_name = "departments"
 
 
 class Room(BaseModel):
@@ -91,43 +82,6 @@ class Student(BaseModel):
         table_name = "students"
 
 
-class RoomChat(BaseModel):
-    room_chat_id = AutoField()
-    room = ForeignKeyField(Room, column_name="room_id", null=True, lazy_load=False)
-    title = TextField()
-    dorm = ForeignKeyField(Dorm, column_name="dorm_id", lazy_load=False)
-
-    class Meta:
-        table_name = "room_chats"
-
-
-class RoomChatMember(BaseModel):
-    room_chat = ForeignKeyField(
-        RoomChat, column_name="room_chat_id", lazy_load=False
-    )
-    user = ForeignKeyField(User, column_name="user_id", lazy_load=False)
-    added_by = ForeignKeyField(User, column_name="added_by", lazy_load=False)
-    added_at = DateTimeField()
-
-    class Meta:
-        table_name = "room_chat_members"
-        primary_key = False
-        indexes = ((("room_chat", "user"), True),)
-
-
-class RoomChatMessage(BaseModel):
-    message_id = BigAutoField()
-    room_chat = ForeignKeyField(
-        RoomChat, column_name="room_chat_id", lazy_load=False
-    )
-    user = ForeignKeyField(User, column_name="user_id", lazy_load=False)
-    message = TextField()
-    sent_at = DateTimeField()
-
-    class Meta:
-        table_name = "room_chat_messages"
-
-
 class DormAdmin(BaseModel):
     admin_id = AutoField()
     user_id = IntegerField(unique=True)
@@ -151,18 +105,6 @@ class Residency(BaseModel):
 
     class Meta:
         table_name = "residencies"
-
-
-class AccountStatusHistory(BaseModel):
-    history_id = BigAutoField()
-    user = ForeignKeyField(User, column_name="user_id", lazy_load=False)
-    changed_by = ForeignKeyField(User, column_name="changed_by", lazy_load=False)
-    status = CharField(max_length=20)
-    reason = TextField()
-    changed_at = DateTimeField()
-
-    class Meta:
-        table_name = "account_status_history"
 
 
 class RequestCategory(BaseModel):
@@ -235,28 +177,6 @@ class ParkingSlot(BaseModel):
 
     class Meta:
         table_name = "parking_slots"
-
-
-class Course(BaseModel):
-    course_id = AutoField()
-    department = ForeignKeyField(
-        Department, column_name="department_id", lazy_load=False
-    )
-    course_title = CharField(max_length=100)
-
-    class Meta:
-        table_name = "courses"
-
-
-class Enrollment(BaseModel):
-    enrollment_id = AutoField()
-    student = ForeignKeyField(Student, column_name="student_id", lazy_load=False)
-    course = ForeignKeyField(Course, column_name="course_id", lazy_load=False)
-    enrollment_date = DateField(null=True)
-    grade = DecimalField(null=True)
-
-    class Meta:
-        table_name = "enrollments"
 
 
 class Vacancy(BaseModel):

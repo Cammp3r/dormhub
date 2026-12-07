@@ -16,7 +16,6 @@ from backend.models import (
     RequestStatusHistory,
     Residency,
     Room,
-    RoomChat,
     RoomPlace,
     Student,
     User,
@@ -494,8 +493,6 @@ def delete_room(user_id, room_id):
             MaintenanceRequest.room == room_id
         ).exists():
             raise ValueError("Не можна видалити кімнату зі зверненнями")
-        if RoomChat.select().where(RoomChat.room == room_id).exists():
-            raise ValueError("Спочатку видаліть чат, пов’язаний із кімнатою")
 
         RoomPlace.delete().where(RoomPlace.room == room_id).execute()
         Room.delete().where(
