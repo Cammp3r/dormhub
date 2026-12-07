@@ -1,4 +1,5 @@
 from datetime import datetime
+from tkinter import messagebox
 
 import customtkinter as ctk
 
@@ -153,15 +154,33 @@ class RoomsPage(DataPage):
                     button(card, 'Закрити' if place['is_available'] else 'Відкрити',
                            lambda p=place: self.toggle_place(p))
             button(card, 'Редагувати', lambda r=row: self.edit(r))
+            button(card, 'Видалити', lambda r=row: self.delete(r))
 
     def toggle_place(self, place):
         self.run(lambda: repo.save_place(place['place_id'], not place['is_available']))
+
+    def delete(self, row):
+        confirmed = messagebox.askyesno(
+            'Видалити кімнату',
+            f"Видалити кімнату {row['room_number']}? "
+            "Кімнату можна видалити лише без мешканців і пов’язаних записів.",
+            parent=self.winfo_toplevel(),
+        )
+        if confirmed:
+            self.run(lambda: repo.delete_room(row['room_id']))
 
     def edit(self, row=None):
         row = row or {}
 
         def save(values):
             values['is_available'] = values.pop('availability') == 'Відкрита'
+            try:
+                values['floor'] = int(values['floor']) if values['floor'] else None
+                values['capacity'] = int(values['capacity'])
+            except ValueError as error:
+                raise ValueError(
+                    "Поверх і місткість мають бути цілими числами"
+                ) from error
             repo.save_room(room_id=row.get('room_id'), **values)
         Form(self, 'Кімната', [
             ('room_number', 'Номер кімнати', row.get('room_number', ''), None),

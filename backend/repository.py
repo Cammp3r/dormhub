@@ -16,6 +16,7 @@ from backend.models import (
     RequestStatusHistory,
     Residency,
     Room,
+    RoomChat,
     RoomPlace,
     Student,
     User,
@@ -466,6 +467,40 @@ def update_room(user_id, room_id, room_number, floor, capacity, is_available):
                 & (RoomPlace.place_number > previous_capacity)
                 & (RoomPlace.place_number <= capacity)
             ).execute()
+
+
+def delete_room(user_id, room_id):
+    with _transaction():
+        dorm_id = _admin_dorm_id(user_id)
+        room = (
+            Room.select(Room.room_id)
+            .where((Room.room_id == room_id) & (Room.dorm == dorm_id))
+            .for_update()
+            .first()
+        )
+        if room is None:
+            raise ValueError("Кімнату не знайдено")
+        room_places = RoomPlace.select(RoomPlace.place_id).where(
+            RoomPlace.room == room_id
+        )
+        residents = Student.select().where(
+            (Student.room == room_id) | Student.place.in_(room_places)
+        )
+        if residents.exists():
+            raise ValueError("Не можна видалити кімнату, у якій є мешканці")
+        if Residency.select().where(Residency.room == room_id).exists():
+            raise ValueError("Не можна видалити кімнату з історією поселень")
+        if MaintenanceRequest.select().where(
+            MaintenanceRequest.room == room_id
+        ).exists():
+            raise ValueError("Не можна видалити кімнату зі зверненнями")
+        if RoomChat.select().where(RoomChat.room == room_id).exists():
+            raise ValueError("Спочатку видаліть чат, пов’язаний із кімнатою")
+
+        RoomPlace.delete().where(RoomPlace.room == room_id).execute()
+        Room.delete().where(
+            (Room.room_id == room_id) & (Room.dorm == dorm_id)
+        ).execute()
 
 
 def get_residencies(user_id, history=False):
