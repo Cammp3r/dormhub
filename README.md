@@ -192,8 +192,9 @@ docker compose exec api python seed_demo.py
 ```
 
 Скрипт використовує гуртожиток першого адміністратора, не створює адміністраторів
-і не дублює тестові записи при повторному запуску. Наразі акаунти можна використати
-для входу й тестування профілю; решта наявних UI-операцій ще не підключена до API.
+і не дублює тестові записи при повторному запуску. Ремонтне звернення може
+створити лише мешканець, якого заселено в кімнату; воно прив’язується до його
+кімнати та гуртожитку. Адміністратори можуть видаляти звернення свого гуртожитку.
 
 Категорії й статуси звернень читаються з `request_categories` та `request_statuses`.
 Їх можна змінювати через pgAdmin; нові значення з’являться після оновлення сторінки.
@@ -211,7 +212,7 @@ API застосовує міграції при старті. Сесія за �
 `Authorization: Bearer <access_token>`.
 
 Основні маршрути: `GET /residents/me`, `GET /residents`, `GET /parking`,
-`GET /requests`, `GET /vacancies`, `POST /vacancies/{vacancy_id}/applications`,
+`GET/POST/DELETE /requests`, `GET /vacancies`, `POST /vacancies/{vacancy_id}/applications`,
 `POST /admin/vacancies`, `GET/POST /rooms`, `PATCH /rooms/{room_id}`,
 `GET/POST /residencies` і `POST /residencies/{student_id}/checkout`.
 Повна OpenAPI-специфікація та приклади доступні на `/docs`.

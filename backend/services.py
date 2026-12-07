@@ -52,6 +52,25 @@ def get_requests(user_id, status):
     return _as_user(user_id, repository.get_requests, status)
 
 
+def create_request(user_id, payload):
+    category = payload.category.strip()
+    description = payload.description.strip()
+    if not category:
+        raise ValueError("Оберіть категорію звернення")
+    if not description:
+        raise ValueError("Опишіть проблему")
+    return _as_user(
+        user_id,
+        repository.create_request,
+        category,
+        description,
+    )
+
+
+def delete_request(user_id, request_id):
+    return _as_user(user_id, repository.delete_request, request_id)
+
+
 def get_repeated_request_report(user_id):
     return _as_user(user_id, repository.get_repeated_request_report)
 

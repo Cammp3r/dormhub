@@ -1,8 +1,17 @@
+from datetime import datetime
+from tkinter import messagebox
+
 import customtkinter as ctk
 
 from data import repository as repo
 from ui import theme
 from ui.forms import DataPage, Form, button, label
+
+
+def _format_timestamp(value):
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value.strftime("%d.%m.%Y %H:%M")
 
 
 class RequestsPage(DataPage):
@@ -31,7 +40,7 @@ class RequestsPage(DataPage):
                         f"{row['resident_count']} мешканців; "
                         f"ранг у категорії: {row['category_rank']}",
                     )
-        else:
+        if not self.admin:
             button(self, 'Створити звернення', lambda: self.guard(self.create))
         rows = repo.get_requests(admin=self.admin, status=self.status_filter)
         if not rows:
@@ -39,13 +48,24 @@ class RequestsPage(DataPage):
         for row in rows:
             card = theme.card(self)
             label(card, f"№{row['request_id']}, {row['category']}, {row['status']}", bold=True)
-            label(card, f"Кімната {row['room_number']}, {row['author_name']}")
+            room = (
+                f"Кімната {row['room_number']}"
+                if row['room_number']
+                else "Без кімнати"
+            )
+            label(card, f"{room}, {row['author_name']}")
             label(card, row['description'])
             for entry in row['history']:
-                label(card, f"{entry['changed_at']:%d.%m.%Y %H:%M}, {entry['status']}, "
+                changed_at = _format_timestamp(entry['changed_at'])
+                label(card, f"{changed_at}, {entry['status']}, "
                       f"{entry['changed_by_name']}\n{entry['response']}")
             if self.admin:
                 button(card, 'Опрацювати', lambda r=row: self.guard(lambda: self.edit(r)))
+                button(
+                    card,
+                    'Видалити',
+                    lambda r=row: self.guard(lambda: self.delete(r)),
+                )
 
     def filter(self, value):
         self.status_filter = value
@@ -68,3 +88,13 @@ class RequestsPage(DataPage):
         Form(self, f"Звернення №{row['request_id']}", [
             ('status', 'Статус', row['status'], repo.get_request_statuses()),
             ('response', 'Відповідь / причина зміни', '', 'text')], save, self.render)
+
+    def delete(self, row):
+        confirmed = messagebox.askyesno(
+            'Видалити звернення',
+            f"Видалити звернення №{row['request_id']}?",
+            parent=self.winfo_toplevel(),
+        )
+        if confirmed:
+            repo.delete_request(row['request_id'])
+            self.render()

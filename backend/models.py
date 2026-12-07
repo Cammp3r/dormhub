@@ -184,8 +184,8 @@ class RequestStatus(BaseModel):
 
 class MaintenanceRequest(BaseModel):
     request_id = AutoField()
-    dorm = ForeignKeyField(Dorm, column_name="dorm_id", lazy_load=False)
-    room = ForeignKeyField(Room, column_name="room_id", lazy_load=False)
+    dorm = ForeignKeyField(Dorm, column_name="dorm_id", null=True, lazy_load=False)
+    room = ForeignKeyField(Room, column_name="room_id", null=True, lazy_load=False)
     author = ForeignKeyField(User, column_name="author_id", lazy_load=False)
     category = ForeignKeyField(
         RequestCategory,
