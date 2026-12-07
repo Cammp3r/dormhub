@@ -32,3 +32,12 @@ def update_room(
 ):
     services.update_room(user_id, room_id, payload)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/{room_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_room(
+    room_id: Annotated[int, Path(gt=0)],
+    user_id: Annotated[int, Depends(current_user_id)],
+):
+    services.delete_room(user_id, room_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -120,6 +120,28 @@ def get_rooms():
     return _request("GET", "/rooms")
 
 
+def save_room(
+    room_id=None,
+    room_number=None,
+    floor=None,
+    capacity=None,
+    is_available=True,
+):
+    payload = {
+        "room_number": room_number,
+        "floor": floor,
+        "capacity": capacity,
+        "is_available": is_available,
+    }
+    if room_id is None:
+        return _request("POST", "/rooms", payload)
+    return _request("PATCH", f"/rooms/{room_id}", payload)
+
+
+def delete_room(room_id):
+    return _request("DELETE", f"/rooms/{room_id}")
+
+
 def get_residents(search=None, room_id=None, limit=50, offset=0):
     query = {
         "limit": limit,
