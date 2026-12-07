@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from backend import services
 from backend.dependencies import current_user_id
+from backend.schemas import MaintenanceRequestCreate
 
 
 router = APIRouter(tags=["community"])
@@ -40,6 +41,27 @@ def requests(
     status: Annotated[str, Query(max_length=100)] = "Усі",
 ):
     return services.get_requests(user_id, status)
+
+
+@router.post("/requests", status_code=status.HTTP_201_CREATED)
+def create_request(
+    payload: MaintenanceRequestCreate,
+    user_id: Annotated[int, Depends(current_user_id)],
+):
+    request_id = services.create_request(user_id, payload)
+    return {"request_id": request_id}
+
+
+@router.delete(
+    "/requests/{request_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_request(
+    request_id: int,
+    user_id: Annotated[int, Depends(current_user_id)],
+):
+    services.delete_request(user_id, request_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/admin/dorm")

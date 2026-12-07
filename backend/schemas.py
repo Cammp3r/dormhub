@@ -101,6 +101,11 @@ class ResidencyPlaceOption(BaseModel):
     place_number: int
 
 
+class MaintenanceRequestCreate(BaseModel):
+    category: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=5000)
+
+
 class VacancyCreate(BaseModel):
     company_name: str = Field(min_length=1, max_length=100)
     job_name: str = Field(min_length=1, max_length=100)

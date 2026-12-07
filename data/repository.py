@@ -159,6 +159,18 @@ def get_requests(admin=False, status="Усі"):
     return _request("GET", f"/requests?{query}")
 
 
+def create_request(category, description):
+    return _request(
+        "POST",
+        "/requests",
+        {"category": category, "description": description},
+    )
+
+
+def delete_request(request_id):
+    return _request("DELETE", f"/requests/{request_id}")
+
+
 def get_repeated_request_report():
     return _request("GET", "/requests/repeated-report")
 

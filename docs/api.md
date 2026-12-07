@@ -19,6 +19,8 @@ API запускається з `backend.api:app`; інтерактивна до
 | `POST` / `PATCH` | `/rooms` і `/rooms/{room_id}` | Створити або оновити кімнату та її місця |
 | `POST` | `/residencies` і `/residencies/{student_id}/checkout` | Поселити або виселити мешканця |
 | `GET` | `/parking`, `/requests` | Переглянути паркомісця та ремонтні звернення |
+| `POST` | `/requests` | Створити звернення від імені заселеного мешканця |
+| `DELETE` | `/requests/{request_id}` | Видалити звернення (адміністратор) |
 | `GET` | `/vacancies` | Переглянути вакансії та статуси заявок поточного мешканця |
 | `POST` | `/vacancies/{vacancy_id}/applications` | Подати заявку на вакансію від імені мешканця |
 | `POST` | `/admin/vacancies` | Створити вакансію від імені адміністратора |
@@ -62,6 +64,31 @@ Content-Type: application/json
 ```
 
 Успішна відповідь: `201 {"residency_id": 34}`.
+
+Створення ремонтного звернення:
+
+```http
+POST /requests
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"category": "Сантехніка", "description": "Протікає кран у кімнаті"}
+```
+
+Успішна відповідь: `201 {"request_id": 42}`. Звернення створюється для кімнати
+та гуртожитку, де зараз проживає автор, і отримує початковий статус із
+`request_statuses`. Створювати звернення можуть лише мешканці, заселені в
+кімнату. Початковий статус та категорії потрібно ініціалізувати командою
+`python seed_reference_data.py`.
+
+Адміністратор може видалити звернення:
+
+```http
+DELETE /requests/42
+Authorization: Bearer <access_token>
+```
+
+Успішна відповідь: `204 No Content`.
 
 Створення вакансії:
 

@@ -645,12 +645,19 @@ def get_requests(user_id, status="Усі"):
                     "author_name"
                 ),
             )
-            .join(Room, on=(MaintenanceRequest.room == Room.room_id))
+            .join(
+                Room,
+                JOIN.LEFT_OUTER,
+                on=(MaintenanceRequest.room == Room.room_id),
+            )
             .switch(MaintenanceRequest)
             .join(User, on=(MaintenanceRequest.author == User.user_id))
         )
         if admin is not None:
-            query = query.where(MaintenanceRequest.dorm == admin.dorm_id)
+            query = query.where(
+                (MaintenanceRequest.dorm == admin.dorm_id)
+                | MaintenanceRequest.dorm.is_null(True)
+            )
         else:
             query = query.where(MaintenanceRequest.author == user_id)
         if status != "Усі":
@@ -694,6 +701,73 @@ def get_requests(user_id, status="Усі"):
             for row in rows:
                 row["history"] = history_by_request.get(row["request_id"], [])
         return rows
+
+
+def create_request(user_id, category, description):
+    with _transaction():
+        student_id = _resident(user_id)
+        student = (
+            Student.select(
+                Student.room.alias("room_id"),
+                Room.dorm.alias("dorm_id"),
+            )
+            .join(Room, JOIN.LEFT_OUTER, on=(Student.room == Room.room_id))
+            .where(Student.student_id == student_id)
+            .dicts()
+            .first()
+        )
+        if student is None or student["room_id"] is None:
+            raise ValueError("Щоб створити звернення, потрібно бути заселеним у кімнату")
+
+        if RequestCategory.get_or_none(RequestCategory.name == category) is None:
+            raise ValueError("Обрану категорію звернення не знайдено")
+
+        initial_status = (
+            RequestStatus.select(RequestStatus.name)
+            .where(RequestStatus.is_initial)
+            .first()
+        )
+        if initial_status is None:
+            raise RuntimeError(
+                "Не налаштовано початковий статус звернень. "
+                "Запустіть seed_reference_data.py."
+            )
+
+        request = MaintenanceRequest.create(
+            dorm=student["dorm_id"],
+            room=student["room_id"],
+            author=user_id,
+            category=category,
+            description=description,
+            status=initial_status.name,
+            response="",
+            created_at=fn.NOW(),
+            updated_at=fn.NOW(),
+        )
+        RequestStatusHistory.create(
+            request=request.request_id,
+            changed_by=user_id,
+            status=initial_status.name,
+            response="",
+            changed_at=fn.NOW(),
+        )
+        return request.request_id
+
+
+def delete_request(user_id, request_id):
+    with _transaction():
+        admin_dorm_id = _admin_dorm_id(user_id)
+        request = (
+            MaintenanceRequest.select()
+            .where(MaintenanceRequest.request_id == request_id)
+            .for_update()
+            .first()
+        )
+        if request is None:
+            raise ValueError("Звернення не знайдено")
+        if request.dorm_id is not None and request.dorm_id != admin_dorm_id:
+            raise PermissionError("Не можна видаляти звернення іншого гуртожитку")
+        request.delete_instance()
 
 
 def get_repeated_request_report(user_id):
