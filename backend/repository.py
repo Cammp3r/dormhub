@@ -3,7 +3,7 @@ from contextvars import ContextVar
 
 from peewee import JOIN, SQL, fn
 
-from backend.database import database, transaction
+from backend.database import connection, database, transaction
 from backend.models import (
     Application,
     ApiSession,
@@ -124,7 +124,7 @@ def login(first_name, last_name):
     if len(first_name) > 50 or len(last_name) > 50:
         raise ValueError("Ім’я та прізвище мають містити до 50 символів")
 
-    with _transaction():
+    with connection():
         users = _dict_rows(
             User.select(
                 User.user_id,
@@ -168,7 +168,7 @@ def create_api_session(token_hash, user_id, expires_at):
 
 
 def get_api_session_user(token_hash):
-    with _transaction():
+    with connection():
         session = (
             ApiSession.select(ApiSession.user.alias("user_id"))
             .join(User)
@@ -185,7 +185,7 @@ def get_api_session_user(token_hash):
 
 
 def revoke_api_session(token_hash):
-    with _transaction():
+    with connection():
         ApiSession.update(revoked_at=fn.NOW()).where(
             (ApiSession.token_hash == token_hash)
             & ApiSession.revoked_at.is_null(True)
@@ -240,7 +240,7 @@ def update_profile(user_id, first_name, last_name, email):
 
 
 def check_database_connection():
-    with _transaction():
+    with connection():
         return database.execute_sql("SELECT 1").fetchone()[0] == 1
 
 
