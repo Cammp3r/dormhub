@@ -613,7 +613,7 @@ def get_my_room(user_id):
         return {"student": student, "room": room, "roommates": roommates}
 
 
-def get_parking_slots(user_id):
+def get_parking_slots(user_id, limit=50, offset=0):
     with _transaction():
         dorm_id = _user_dorm_id(user_id)
         return _dict_rows(
@@ -634,7 +634,9 @@ def get_parking_slots(user_id):
                 on=(ParkingSlot.user_id == User.user_id),
             )
             .where(ParkingSlot.dorm_id == dorm_id)
-            .order_by(ParkingSlot.slot_number)
+            .order_by(ParkingSlot.slot_number, ParkingSlot.parking_slot_id)
+            .limit(limit)
+            .offset(offset)
         )
 
 

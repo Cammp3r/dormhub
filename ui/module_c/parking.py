@@ -11,7 +11,7 @@ class ParkingPage(ctk.CTkScrollableFrame):
         super().__init__(master, fg_color="transparent")
         theme.page_title(self, "Паркувальні місця")
 
-        slots = repo.get_parking_slots()
+        slots = repo.get_all_parking_slots()
         if not slots:
             ctk.CTkLabel(self, text='Паркувальних місць у базі поки немає.',
                          text_color=theme.MUTED).pack(anchor='w', padx=24)

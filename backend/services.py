@@ -36,8 +36,8 @@ def get_my_room(user_id):
     return _as_user(user_id, repository.get_my_room)
 
 
-def get_parking_slots(user_id):
-    return _as_user(user_id, repository.get_parking_slots)
+def get_parking_slots(user_id, limit=50, offset=0):
+    return _as_user(user_id, repository.get_parking_slots, limit, offset)
 
 
 def get_request_categories(user_id):

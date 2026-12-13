@@ -165,8 +165,20 @@ def get_my_room(user_id):
     return _request("GET", "/residents/me/room")
 
 
-def get_parking_slots():
-    return _request("GET", "/parking")
+def get_parking_slots(limit=50, offset=0):
+    query = urlencode({"limit": limit, "offset": offset})
+    return _request("GET", f"/parking?{query}")
+
+
+def get_all_parking_slots():
+    slots = []
+    offset = 0
+    while True:
+        page = get_parking_slots(limit=100, offset=offset)
+        slots.extend(page)
+        if len(page) < 100:
+            return slots
+        offset += len(page)
 
 
 def get_request_categories():
