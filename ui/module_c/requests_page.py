@@ -19,6 +19,7 @@ class RequestsPage(DataPage):
         super().__init__(master, user)
         self.admin = admin
         self.status_filter = 'Усі'
+        self.page = 0
         self.render()
 
     def render(self):
@@ -42,7 +43,7 @@ class RequestsPage(DataPage):
                     )
         if not self.admin:
             button(self, 'Створити звернення', lambda: self.guard(self.create))
-        rows = repo.get_requests(admin=self.admin, status=self.status_filter)
+        rows, self.page = self.load_page(repo.get_requests, self.page, status=self.status_filter)
         if not rows:
             self.empty()
         for row in rows:
@@ -66,9 +67,14 @@ class RequestsPage(DataPage):
                     'Видалити',
                     lambda r=row: self.guard(lambda: self.delete(r)),
                 )
+        self.render_pagination(rows, self.page, self.set_page)
+
+    def set_page(self, page):
+        self.page = page
 
     def filter(self, value):
         self.status_filter = value
+        self.page = 0
         self.run(lambda: None)
 
     def create(self):

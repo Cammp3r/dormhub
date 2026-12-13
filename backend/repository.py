@@ -510,7 +510,7 @@ def delete_room(user_id, room_id):
         ).execute()
 
 
-def get_residencies(user_id, history=False):
+def get_residencies(user_id, history=False, limit=50, offset=0):
     with _transaction():
         _assert_actor(
             user_id,
@@ -533,6 +533,7 @@ def get_residencies(user_id, history=False):
                 Residency.ended_at,
                 Residency.start_reason,
                 Residency.end_reason,
+                fn.COUNT(Residency.residency_id).over().alias("total_count"),
             )
             .join(Student)
             .join(User)
@@ -550,6 +551,8 @@ def get_residencies(user_id, history=False):
             query = query.where(Residency.ended_at.is_null(True))
         return _dict_rows(
             query.order_by(Residency.started_at.desc(), Residency.residency_id.desc())
+            .limit(limit)
+            .offset(offset)
         )
 
 
@@ -668,7 +671,7 @@ def get_request_statuses(user_id):
         ]
 
 
-def get_requests(user_id, status="Усі"):
+def get_requests(user_id, status="Усі", limit=50, offset=0):
     with _transaction():
         _assert_actor(user_id, "Не можна переглядати звернення іншого користувача")
         admin = DormAdmin.get_or_none(DormAdmin.user_id == user_id)
@@ -688,6 +691,7 @@ def get_requests(user_id, status="Усі"):
                 fn.CONCAT_WS(" ", User.first_name, User.last_name).alias(
                     "author_name"
                 ),
+                fn.COUNT(MaintenanceRequest.request_id).over().alias("total_count"),
             )
             .join(
                 Room,
@@ -711,6 +715,8 @@ def get_requests(user_id, status="Усі"):
                 MaintenanceRequest.created_at.desc(),
                 MaintenanceRequest.request_id.desc(),
             )
+            .limit(limit)
+            .offset(offset)
         )
 
         if rows:

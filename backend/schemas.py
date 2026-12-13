@@ -92,6 +92,7 @@ class ResidencyResponse(BaseModel):
     ended_at: datetime | None
     start_reason: str
     end_reason: str | None
+    total_count: int
 
 
 class ResidencyPlaceOption(BaseModel):
