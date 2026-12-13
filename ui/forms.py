@@ -20,7 +20,14 @@ class DataPage(ctk.CTkScrollableFrame):
         def refresh():
             action()
             self.render()
+            self._scroll_to_top()
         self.guard(refresh)
+
+    def _scroll_to_top(self):
+        try:
+            self._parent_canvas.yview_moveto(0)
+        except AttributeError:
+            pass
 
     def guard(self, action):
         try:

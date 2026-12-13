@@ -234,12 +234,14 @@ def get_room_occupancy_report():
     return _request("GET", "/rooms/occupancy-report")
 
 
-def get_vacancy_application_report():
-    return _request("GET", "/vacancy-analytics")
+def get_vacancy_application_report(limit=50, offset=0):
+    query = urlencode({"limit": limit, "offset": offset})
+    return _request("GET", f"/vacancy-analytics?{query}")
 
 
-def get_vacancies():
-    return _request("GET", "/vacancies")
+def get_vacancies(limit=50, offset=0):
+    query = urlencode({"limit": limit, "offset": offset})
+    return _request("GET", f"/vacancies?{query}")
 
 
 def apply_for_vacancy(vacancy_id):
