@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 
 from backend import services
 from backend.dependencies import current_user_id
@@ -11,8 +11,12 @@ router = APIRouter(prefix="/rooms", tags=["rooms"])
 
 
 @router.get("", response_model=list[RoomResponse])
-def list_rooms(user_id: Annotated[int, Depends(current_user_id)]):
-    return services.get_rooms(user_id)
+def list_rooms(
+    user_id: Annotated[int, Depends(current_user_id)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    return services.get_rooms(user_id, limit, offset)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
