@@ -83,5 +83,7 @@ def room_occupancy_report(user_id: Annotated[int, Depends(current_user_id)]):
 @router.get("/vacancy-analytics")
 def vacancy_application_report(
     user_id: Annotated[int, Depends(current_user_id)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    return services.get_vacancy_application_report(user_id)
+    return services.get_vacancy_application_report(user_id, limit, offset)

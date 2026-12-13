@@ -891,7 +891,7 @@ def get_room_occupancy_report(user_id):
         )
 
 
-def get_vacancy_application_report(user_id):
+def get_vacancy_application_report(user_id, limit=50, offset=0):
     with _transaction():
         _admin_dorm_id(user_id)
         return _execute_dicts(
@@ -901,35 +901,44 @@ def get_vacancy_application_report(user_id):
                    COUNT(DISTINCT a.student_id)::int AS applicant_count,
                    COUNT(*) FILTER (WHERE a.status = 'submitted')::int AS submitted_count,
                    COUNT(*) FILTER (WHERE a.status = 'accepted')::int AS accepted_count,
-                   COUNT(*) FILTER (WHERE a.status = 'rejected')::int AS rejected_count
+                   COUNT(*) FILTER (WHERE a.status = 'rejected')::int AS rejected_count,
+                   COUNT(*) OVER()::int AS total_count
             FROM vacancies AS v
             LEFT JOIN applications AS a ON a.vacancy_id = v.vacancy_id
             GROUP BY v.vacancy_id, v.company_name, v.job_name
             ORDER BY total_applications DESC, v.company_name, v.job_name
-            """
+            LIMIT %s OFFSET %s
+            """,
+            (limit, offset),
         )
 
 
-def get_vacancies(user_id):
+def get_vacancies(user_id, limit=50, offset=0):
     with _transaction():
         _assert_actor(user_id, "Не можна переглядати вакансії іншого користувача")
         student = Student.get_or_none(Student.user == user_id)
-        vacancies = _dict_rows(
-            Vacancy.select(
-                Vacancy.vacancy_id,
-                Vacancy.company_name,
-                Vacancy.job_name,
-            ).order_by(Vacancy.company_name, Vacancy.job_name, Vacancy.vacancy_id)
+        vacancies = _execute_dicts(
+            """
+            SELECT v.vacancy_id, v.company_name, v.job_name,
+                   COUNT(*) OVER()::int AS total_count
+            FROM vacancies AS v
+            ORDER BY v.company_name, v.job_name, v.vacancy_id
+            LIMIT %s OFFSET %s
+            """,
+            (limit, offset),
         )
         applications = {}
-        if student is not None:
+        if student is not None and vacancies:
+            vacancy_ids = [v["vacancy_id"] for v in vacancies]
             applications = {
                 row["vacancy_id"]: row["status"]
-                for row in _dict_rows(
-                    Application.select(
-                        Application.vacancy.alias("vacancy_id"),
-                        Application.status,
-                    ).where(Application.student == student.student_id)
+                for row in _execute_dicts(
+                    """
+                    SELECT application.vacancy AS vacancy_id, application.status
+                    FROM applications AS application
+                    WHERE application.student = %s AND application.vacancy = ANY(%s)
+                    """,
+                    (student.student_id, vacancy_ids),
                 )
             }
 

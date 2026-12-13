@@ -123,3 +123,4 @@ class VacancyResponse(BaseModel):
     job_name: str
     application_status: str | None
     can_apply: bool
+    total_count: int | None = None
