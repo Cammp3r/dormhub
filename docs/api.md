@@ -15,10 +15,10 @@ API запускається з `backend.api:app`; інтерактивна до
 | `GET` | `/users/me` | Отримати профіль поточного користувача |
 | `PATCH` | `/me/profile` | Оновити ім'я, прізвище та email користувача |
 | `GET` | `/residents/me` і `/residents` | Отримати профіль мешканця або посторінковий список мешканців для адміністратора |
-| `GET` | `/rooms`, `/residencies` | Переглянути кімнати (пагінація `limit`/`offset`) та записи про поселення |
+| `GET` | `/rooms`, `/residencies` | Переглянути кімнати й записи про поселення з пагінацією `limit`/`offset` |
 | `POST` / `PATCH` | `/rooms` і `/rooms/{room_id}` | Створити або оновити кімнату та її місця |
 | `POST` | `/residencies` і `/residencies/{student_id}/checkout` | Поселити або виселити мешканця |
-| `GET` | `/parking`, `/requests` | Переглянути паркомісця (пагінація `limit`/`offset`) та ремонтні звернення |
+| `GET` | `/parking`, `/requests` | Переглянути паркомісця й ремонтні звернення з пагінацією `limit`/`offset` |
 | `POST` | `/requests` | Створити звернення від імені заселеного мешканця |
 | `DELETE` | `/requests/{request_id}` | Видалити звернення (адміністратор) |
 | `GET` | `/vacancies` | Переглянути вакансії та статуси заявок поточного мешканця |
@@ -75,6 +75,24 @@ Authorization: Bearer <access_token>
 ```
 
 Відповідь залишається списком паркомісць.
+
+Для `GET /residencies` і `GET /requests` типовий розмір сторінки — 50 записів
+(`limit` від 1 до 100), а `offset` — 0 або більше. Наприклад, друга сторінка
+з 20 записів запитується з `limit=20&offset=20`.
+
+```http
+GET /residencies?history=true&limit=20&offset=20
+Authorization: Bearer <access_token>
+```
+
+```http
+GET /requests?limit=20&offset=20
+Authorization: Bearer <access_token>
+```
+
+Обидва маршрути повертають список. У кожному рядку `total_count` показує
+загальну кількість доступних записів після фільтрації, до поділу на сторінки.
+Історія звернень додається лише до звернень на запитаній сторінці.
 
 Поселення мешканця:
 

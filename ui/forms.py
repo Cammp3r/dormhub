@@ -10,6 +10,8 @@ def show_error(parent, error):
 
 
 class DataPage(ctk.CTkScrollableFrame):
+    page_size = 20
+
     def __init__(self, master, user):
         super().__init__(master, fg_color='transparent')
         self.user = user
@@ -35,6 +37,32 @@ class DataPage(ctk.CTkScrollableFrame):
 
     def empty(self, text='Записів поки немає.'):
         ctk.CTkLabel(self, text=text, text_color=theme.MUTED).pack(anchor='w', padx=24, pady=12)
+
+    def load_page(self, fetch, page, **filters):
+        rows = fetch(limit=self.page_size, offset=page * self.page_size, **filters)
+        if page and not rows:
+            page = 0
+            rows = fetch(limit=self.page_size, offset=0, **filters)
+        return rows, page
+
+    def render_pagination(self, rows, page, set_page):
+        total_count = rows[0]['total_count'] if rows else 0
+        page_count = max(1, (total_count + self.page_size - 1) // self.page_size)
+        navigation = ctk.CTkFrame(self, fg_color='transparent')
+        navigation.pack(fill='x', padx=24, pady=8)
+        ctk.CTkButton(
+            navigation, text='Назад', width=90,
+            state='normal' if page else 'disabled',
+            command=lambda: self.run(lambda: set_page(page - 1)),
+        ).pack(side='left')
+        ctk.CTkLabel(
+            navigation, text=f'Сторінка {page + 1} з {page_count}', text_color=theme.MUTED,
+        ).pack(side='left', padx=12)
+        ctk.CTkButton(
+            navigation, text='Далі', width=90,
+            state='normal' if page + 1 < page_count else 'disabled',
+            command=lambda: self.run(lambda: set_page(page + 1)),
+        ).pack(side='left')
 
 
 def label(parent, text, bold=False):

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, status
+from fastapi import APIRouter, Depends, Path, Query, status
 
 from backend import services
 from backend.dependencies import current_user_id
@@ -26,8 +26,10 @@ def list_available_places(
 def list_residencies(
     user_id: Annotated[int, Depends(current_user_id)],
     history: bool = False,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    return services.get_residencies(user_id, history)
+    return services.get_residencies(user_id, history, limit, offset)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

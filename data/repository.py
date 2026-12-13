@@ -155,8 +155,9 @@ def get_residents(search=None, room_id=None, limit=50, offset=0):
     return _request("GET", f"/residents?{urlencode(query)}")
 
 
-def get_residencies(history=False):
-    return _request("GET", f"/residencies?{urlencode({'history': str(history).lower()})}")
+def get_residencies(history=False, limit=50, offset=0):
+    query = urlencode({"history": str(history).lower(), "limit": limit, "offset": offset})
+    return _request("GET", f"/residencies?{query}")
 
 
 def get_my_room(user_id):
@@ -189,8 +190,8 @@ def get_request_statuses():
     return _request("GET", "/requests/statuses")
 
 
-def get_requests(admin=False, status="Усі"):
-    query = urlencode({"status": status})
+def get_requests(admin=False, status="Усі", limit=50, offset=0):
+    query = urlencode({"status": status, "limit": limit, "offset": offset})
     return _request("GET", f"/requests?{query}")
 
 

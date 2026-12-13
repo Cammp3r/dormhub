@@ -43,8 +43,10 @@ def repeated_request_report(user_id: Annotated[int, Depends(current_user_id)]):
 def requests(
     user_id: Annotated[int, Depends(current_user_id)],
     status: Annotated[str, Query(max_length=100)] = "Усі",
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    return services.get_requests(user_id, status)
+    return services.get_requests(user_id, status, limit, offset)
 
 
 @router.post("/requests", status_code=status.HTTP_201_CREATED)

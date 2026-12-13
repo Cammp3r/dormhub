@@ -48,8 +48,8 @@ def get_request_statuses(user_id):
     return _as_user(user_id, repository.get_request_statuses)
 
 
-def get_requests(user_id, status):
-    return _as_user(user_id, repository.get_requests, status)
+def get_requests(user_id, status, limit=50, offset=0):
+    return _as_user(user_id, repository.get_requests, status, limit, offset)
 
 
 def create_request(user_id, payload):
@@ -167,8 +167,8 @@ def delete_room(user_id, room_id):
     return _as_user(user_id, repository.delete_room, room_id)
 
 
-def get_residencies(user_id, history):
-    return _as_user(user_id, repository.get_residencies, history)
+def get_residencies(user_id, history, limit=50, offset=0):
+    return _as_user(user_id, repository.get_residencies, history, limit, offset)
 
 
 def get_available_residency_places(user_id):

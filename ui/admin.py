@@ -37,8 +37,6 @@ class DormPage(DataPage):
 
 
 class ResidentsPage(DataPage):
-    page_size = 20
-
     def __init__(self, master, user):
         super().__init__(master, user)
         self.search = ''
@@ -60,11 +58,11 @@ class ResidentsPage(DataPage):
         self.room_menu.pack(side='left', padx=16, pady=8)
         button(filters, 'Знайти', self.apply_filters)
         button(self, 'Додати мешканця', lambda: self.edit())
-        rows = repo.get_admin_residents(
-            self.search,
-            self.room_choices.get(self.room_filter),
-            limit=self.page_size,
-            offset=self.page * self.page_size,
+        rows, self.page = self.load_page(
+            repo.get_admin_residents,
+            self.page,
+            search=self.search,
+            room_id=self.room_choices.get(self.room_filter),
         )
         if not rows:
             self.empty()
@@ -74,31 +72,10 @@ class ResidentsPage(DataPage):
             label(card, f"{row['email']}, кімната: {row['room_number'] or 'не поселено'}")
             label(card, f"Дата народження: {row['date_of_birth'] or 'не вказано'}, рік вступу: {row['enrollment_year'] or 'не вказано'}")
             button(card, 'Редагувати', lambda r=row: self.edit(r))
-        total_count = rows[0]['total_count'] if rows else 0
-        self.render_pagination(total_count)
+        self.render_pagination(rows, self.page, self.set_page)
 
-    def render_pagination(self, total_count):
-        navigation = ctk.CTkFrame(self, fg_color='transparent')
-        navigation.pack(fill='x', padx=24, pady=8)
-        ctk.CTkButton(
-            navigation, text='Назад', width=90,
-            state='normal' if self.page else 'disabled',
-            command=lambda: self.change_page(-1),
-        ).pack(side='left')
-        ctk.CTkLabel(
-            navigation,
-            text=f'Сторінка {self.page + 1} з {max(1, (total_count + self.page_size - 1) // self.page_size)}',
-            text_color=theme.MUTED,
-        ).pack(side='left', padx=12)
-        ctk.CTkButton(
-            navigation, text='Далі', width=90,
-            state='normal' if (self.page + 1) * self.page_size < total_count else 'disabled',
-            command=lambda: self.change_page(1),
-        ).pack(side='left')
-
-    def change_page(self, delta):
-        self.page = max(0, self.page + delta)
-        self.run(lambda: None)
+    def set_page(self, page):
+        self.page = page
 
     def apply_filters(self):
         self.search = self.search_entry.get()
@@ -193,11 +170,13 @@ class RoomsPage(DataPage):
 class ResidenciesPage(DataPage):
     def __init__(self, master, user):
         super().__init__(master, user)
+        self.residents_page = 0
+        self.history_page = 0
         self.render()
 
     def render(self):
         self.clear('Поселення та історія проживання')
-        rows = repo.get_residents(limit=100)
+        rows, self.residents_page = self.load_page(repo.get_residents, self.residents_page)
         if not rows:
             self.empty('Спочатку додайте мешканця у вкладці «Мешканці».')
         for row in rows:
@@ -209,8 +188,12 @@ class ResidenciesPage(DataPage):
             button(card, 'Переселити' if row['room_id'] else 'Поселити', lambda r=row: self.move(r))
             if row['room_id']:
                 button(card, 'Виселити', lambda r=row: self.move(r, checkout=True))
+        self.render_pagination(rows, self.residents_page, self.set_residents_page)
         label(self, 'Історія поселень', bold=True)
-        for row in repo.get_residencies(history=True):
+        history, self.history_page = self.load_page(repo.get_residencies, self.history_page, history=True)
+        if not history:
+            self.empty('Історія поселень поки порожня.')
+        for row in history:
             card = theme.card(self)
             end = _format_timestamp(row['ended_at']) if row['ended_at'] else 'проживає'
             label(
@@ -226,6 +209,13 @@ class ResidenciesPage(DataPage):
             )
             if row['end_reason']:
                 label(card, 'Причина завершення: ' + row['end_reason'])
+        self.render_pagination(history, self.history_page, self.set_history_page)
+
+    def set_residents_page(self, page):
+        self.residents_page = page
+
+    def set_history_page(self, page):
+        self.history_page = page
 
     def move(self, row, checkout=False):
         places = [] if checkout else repo.get_available_residency_places()
