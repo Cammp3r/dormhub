@@ -246,12 +246,16 @@ class ResidenciesPage(DataPage):
 class VacancyAnalyticsPage(DataPage):
     def __init__(self, master, user):
         super().__init__(master, user)
+        self.page = 0
         self.render()
 
     def render(self):
         self.clear('Аналітика заявок на вакансії')
         button(self, 'Додати вакансію', self.create_vacancy)
-        rows = repo.get_vacancy_application_report()
+        rows, self.page = self.load_page(
+            repo.get_vacancy_application_report,
+            self.page,
+        )
         if not rows:
             self.empty('Вакансій поки немає.')
             return
@@ -271,6 +275,10 @@ class VacancyAnalyticsPage(DataPage):
             )
             button(card, 'Редагувати', lambda r=row: self.edit_vacancy(r))
             button(card, 'Видалити', lambda r=row: self.delete_vacancy(r))
+        self.render_pagination(rows, self.page, self.set_page)
+
+    def set_page(self, page):
+        self.page = page
 
     def create_vacancy(self):
         Form(

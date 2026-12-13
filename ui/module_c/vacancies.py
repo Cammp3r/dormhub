@@ -13,11 +13,15 @@ APPLICATION_STATUSES = {
 class VacanciesPage(DataPage):
     def __init__(self, master, user):
         super().__init__(master, user)
+        self.page = 0
         self.render()
 
     def render(self):
         self.clear("Вакансії")
-        vacancies = repo.get_vacancies()
+        vacancies, self.page = self.load_page(
+            repo.get_vacancies,
+            self.page,
+        )
         if not vacancies:
             self.empty("Вакансій поки немає.")
             return
@@ -40,6 +44,11 @@ class VacanciesPage(DataPage):
                     "Подати заявку",
                     lambda vacancy_id=vacancy["vacancy_id"]: self.apply(vacancy_id),
                 )
+
+        self.render_pagination(vacancies, self.page, self.set_page)
+
+    def set_page(self, page):
+        self.page = page
 
     def apply(self, vacancy_id):
         self.run(lambda: repo.apply_for_vacancy(vacancy_id))

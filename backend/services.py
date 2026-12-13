@@ -83,12 +83,12 @@ def get_room_occupancy_report(user_id):
     return _as_user(user_id, repository.get_room_occupancy_report)
 
 
-def get_vacancy_application_report(user_id):
-    return _as_user(user_id, repository.get_vacancy_application_report)
+def get_vacancy_application_report(user_id, limit=50, offset=0):
+    return _as_user(user_id, repository.get_vacancy_application_report, limit, offset)
 
 
-def get_vacancies(user_id):
-    return _as_user(user_id, repository.get_vacancies)
+def get_vacancies(user_id, limit=50, offset=0):
+    return _as_user(user_id, repository.get_vacancies, limit, offset)
 
 
 def apply_for_vacancy(user_id, vacancy_id):
