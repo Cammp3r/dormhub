@@ -116,8 +116,9 @@ def get_available_residency_places():
     return _request("GET", "/residencies/available-places")
 
 
-def get_rooms():
-    return _request("GET", "/rooms")
+def get_rooms(limit=50, offset=0):
+    query = urlencode({"limit": limit, "offset": offset})
+    return _request("GET", f"/rooms?{query}")
 
 
 def save_room(
@@ -164,8 +165,20 @@ def get_my_room(user_id):
     return _request("GET", "/residents/me/room")
 
 
-def get_parking_slots():
-    return _request("GET", "/parking")
+def get_parking_slots(limit=50, offset=0):
+    query = urlencode({"limit": limit, "offset": offset})
+    return _request("GET", f"/parking?{query}")
+
+
+def get_all_parking_slots():
+    slots = []
+    offset = 0
+    while True:
+        page = get_parking_slots(limit=100, offset=offset)
+        slots.extend(page)
+        if len(page) < 100:
+            return slots
+        offset += len(page)
 
 
 def get_request_categories():
@@ -202,7 +215,14 @@ def get_admin_dorm():
 
 
 def get_admin_rooms():
-    return get_rooms()
+    rooms = []
+    offset = 0
+    while True:
+        page = get_rooms(limit=100, offset=offset)
+        rooms.extend(page)
+        if len(page) < 100:
+            return rooms
+        offset += len(page)
 
 
 def get_admin_residents(search="", room_id=None, limit=50, offset=0):

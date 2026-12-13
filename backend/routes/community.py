@@ -16,8 +16,12 @@ def my_room(user_id: Annotated[int, Depends(current_user_id)]):
 
 
 @router.get("/parking")
-def parking_slots(user_id: Annotated[int, Depends(current_user_id)]):
-    return services.get_parking_slots(user_id)
+def parking_slots(
+    user_id: Annotated[int, Depends(current_user_id)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    return services.get_parking_slots(user_id, limit, offset)
 
 
 @router.get("/requests/categories")

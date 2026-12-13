@@ -312,9 +312,16 @@ def get_residents(user_id, search=None, room_id=None, limit=50, offset=0):
         )
 
 
-def get_rooms(user_id):
+def get_rooms(user_id, limit=50, offset=0):
     with _transaction():
         dorm_id = _user_dorm_id(user_id)
+        paged_rooms = (
+            Room.select(Room.room_id)
+            .where(Room.dorm == dorm_id)
+            .order_by(Room.room_number, Room.room_id)
+            .limit(limit)
+            .offset(offset)
+        )
         rows = _dict_rows(
             Room.select(
                 Room.room_id,
@@ -339,8 +346,11 @@ def get_rooms(user_id):
                 JOIN.LEFT_OUTER,
                 on=(Student.place == RoomPlace.place_id),
             )
-            .where(Room.dorm == dorm_id)
-            .order_by(Room.room_number, RoomPlace.place_number)
+            .where(
+                (Room.dorm == dorm_id)
+                & Room.room_id.in_(paged_rooms)
+            )
+            .order_by(Room.room_number, Room.room_id, RoomPlace.place_number)
         )
     rooms = {}
     for row in rows:
@@ -603,7 +613,7 @@ def get_my_room(user_id):
         return {"student": student, "room": room, "roommates": roommates}
 
 
-def get_parking_slots(user_id):
+def get_parking_slots(user_id, limit=50, offset=0):
     with _transaction():
         dorm_id = _user_dorm_id(user_id)
         return _dict_rows(
@@ -624,7 +634,9 @@ def get_parking_slots(user_id):
                 on=(ParkingSlot.user_id == User.user_id),
             )
             .where(ParkingSlot.dorm_id == dorm_id)
-            .order_by(ParkingSlot.slot_number)
+            .order_by(ParkingSlot.slot_number, ParkingSlot.parking_slot_id)
+            .limit(limit)
+            .offset(offset)
         )
 
 
