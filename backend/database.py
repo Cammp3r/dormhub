@@ -22,8 +22,13 @@ def initialize_database(settings=None):
 
 
 @contextmanager
-def transaction():
+def connection():
     initialize_database()
     with database.connection_context():
-        with database.atomic():
-            yield
+        yield
+
+
+@contextmanager
+def transaction():
+    with connection(), database.atomic():
+        yield
