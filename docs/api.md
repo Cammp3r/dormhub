@@ -1,180 +1,86 @@
-# REST API DormHub
+# API «Гуртом»
 
-API запускається з `backend.api:app`; інтерактивна документація доступна
-за адресою `/docs`.
+Усі маршрути мають префікс `/api`. Інтерактивна документація (OpenAPI):
+`/api/docs`. Формат - JSON; час - ISO 8601 з часовим поясом (сервер працює в
+`Europe/Kyiv`).
 
-## Маршрути поточного етапу
+## Автентифікація
 
-| Метод | Шлях | Призначення |
+`Authorization: Bearer <token>`. Токен видають `register`, `login`,
+`demo-login`; у базі зберігається лише SHA-256 від токена. Термін дії -
+`API_SESSION_TTL_HOURS` (типово 7 діб).
+
+Коди помилок: `401` - немає або недійсна сесія, `403` - немає прав, `404` -
+не знайдено (також для чужих об'єктів), `409` - конфлікт стану (подвійне
+бронювання, місце вже зайняте, повторна дія), `422` - неправильні дані,
+`429` - забагато спроб входу. Тіло помилки: `{"detail": "текст українською"}`.
+
+| Метод і шлях | Призначення |
+| --- | --- |
+| `POST /auth/register` | реєстрація (email, пароль, ім'я, прізвище, телефон) |
+| `POST /auth/login` | вхід; обмеження 8 спроб за 15 хв |
+| `POST /auth/demo-login` | вхід у демо-акаунт за роллю (лише `DEMO_MODE=true`) |
+| `GET /auth/config` | назва застосунку, чи ввімкнено демо |
+| `POST /auth/logout`, `/auth/logout-all` | вихід з поточного / усіх пристроїв |
+| `POST /auth/forgot-password`, `/auth/reset-password` | відновлення пароля (посилання діє 1 год) |
+| `GET/PATCH /me`, `POST /me/password` | профіль, зміна пароля (інші сесії закриваються) |
+| `GET /me/notifications`, `POST /me/notifications/read` | сповіщення |
+
+## Файли
+
+| `POST /media` | завантаження (jpg/png/webp/pdf, до `MAX_UPLOAD_MB`), тип перевіряється за вмістом |
+| --- | --- |
+| `GET /media/{key}` | файл; документи заявок бачать лише автор і персонал резиденції |
+
+## Каталог і поселення
+
+| Метод і шлях | Призначення |
+| --- | --- |
+| `GET /catalog/cities`, `/catalog/properties`, `/catalog/properties/{id}` | публічний каталог (фільтри `city`, `q`, `kind`, `max_price`, `university`) |
+| `GET /benefits` | пільги та бали |
+| `POST /applications`, `GET /applications/my` | заявка з пільгами й документами |
+| `POST /applications/{id}/cancel`, `/accept`, `/decline` | дії студента; `accept` створює договір |
+| `GET /contracts/{id}`, `POST /contracts/{id}/sign` | договір, підпис (повне ім'я + згода) |
+| `GET /join/{code}`, `POST /claims`, `GET /claims/my`, `POST /claims/{id}/cancel` | «я тут живу» за кодом гуртожитку |
+| `GET /tenancy`, `POST /tenancy/condition-report` | моя кімната, сусіди, акт стану |
+
+Персонал (`/staff/{property_id}/...`): `applications` (черга з `priority_score`
+і `queue_position`), `applications/{id}/verify|free-places|offer|reject|check-in`,
+`residents` (пошук, сторінки), `residents/{student_id}/check-out|move`,
+`free-places`, `claims`, `claims/{id}/decide`, `condition-reports`,
+`rooms`, `places/{id}`, `room-types`, `periods`, `settings`, `photos`,
+`join-code`.
+
+## Життя в гуртожитку
+
+| Група | Мешканець | Персонал (`/staff/{property_id}/...`) |
 | --- | --- | --- |
-| `GET` | `/health/live` | Перевірити, що процес API працює |
-| `GET` | `/health/ready` | Перевірити доступність PostgreSQL |
-| `POST` | `/auth/login` | Увійти за ім'ям і прізвищем активного користувача |
-| `GET` | `/auth/me` | Отримати поточного користувача та ознаку адміністратора |
-| `POST` | `/auth/logout` | Відкликати поточну сесію |
-| `GET` | `/users/me` | Отримати профіль поточного користувача |
-| `PATCH` | `/me/profile` | Оновити ім'я, прізвище та email користувача |
-| `GET` | `/residents/me` і `/residents` | Отримати профіль мешканця або посторінковий список мешканців для адміністратора |
-| `GET` | `/rooms`, `/residencies` | Переглянути кімнати й записи про поселення з пагінацією `limit`/`offset` |
-| `POST` / `PATCH` | `/rooms` і `/rooms/{room_id}` | Створити або оновити кімнату та її місця |
-| `POST` | `/residencies` і `/residencies/{student_id}/checkout` | Поселити або виселити мешканця |
-| `GET` | `/parking`, `/requests` | Переглянути паркомісця й ремонтні звернення з пагінацією `limit`/`offset` |
-| `POST` | `/requests` | Створити звернення від імені заселеного мешканця |
-| `DELETE` | `/requests/{request_id}` | Видалити звернення (адміністратор) |
-| `GET` | `/vacancies` | Переглянути вакансії та статуси заявок поточного мешканця |
-| `POST` | `/vacancies/{vacancy_id}/applications` | Подати заявку на вакансію від імені мешканця |
-| `POST` | `/admin/vacancies` | Створити вакансію від імені адміністратора |
-| `PATCH` | `/admin/vacancies/{vacancy_id}` | Частково оновити вакансію (адміністратор) |
-| `DELETE` | `/admin/vacancies/{vacancy_id}` | Видалити вакансію та пов’язані заявки (адміністратор) |
-| `GET` | `/admin/dorm`, `/rooms/occupancy-report`, `/requests/repeated-report`, `/vacancy-analytics` | Адміністративні звіти |
+| Головна | `GET /home` | `GET dashboard` |
+| Оголошення | `GET /announcements`, `POST /announcements/{id}/read`, `/ack` | `POST announcements`, `DELETE announcements/{id}`, `GET .../pending`, `POST .../remind` |
+| Чати | `GET /chat/channels`, `GET/POST /chat/channels/{id}/messages`, `POST .../read`, `DELETE /chat/messages/{id}`, `POST /chat/messages/{id}/report` | `GET reports`, `POST reports/{id}/resolve` |
+| Ремонт | `GET /maintenance/categories`, `GET/POST /maintenance`, `POST /maintenance/{id}/cancel`, `/rate` | `GET maintenance`, `GET technicians`, `POST maintenance/{id}/update` |
+| Посилки | `GET /parcels` | `GET/POST parcels`, `POST parcels/{id}/handover` (код), `/return` |
+| Бронювання | `GET /facilities`, `GET /facilities/{id}/slots?day=`, `POST /facilities/{id}/bookings`, `GET /facilities/bookings/my`, `DELETE /facilities/bookings/{id}` | `GET/POST facilities`, `PUT facilities/{id}` |
+| Гості | `GET/POST /guests`, `POST /guests/{id}/cancel` | `GET guests?day=&pending=`, `POST guests/{id}` (`approve`, `reject`, `check_in`, `check_out`) |
+| Події | `GET /events`, `POST/DELETE /events/{id}/rsvp` | `POST events`, `POST events/{id}/cancel` |
+| Барахолка | `GET/POST /market`, `POST /market/{id}/close` | - |
+| Безпека | `GET /safety` | `PUT building-status`, `POST/PUT/DELETE shelters`, `POST/DELETE contacts` |
 
-Усі запити, крім входу та перевірок стану сервісу, потребують заголовка
-`Authorization: Bearer <access_token>`. Backend зберігає лише хеш випадкового
-токена. Типовий термін дії сесії - 8 годин; його можна змінити за допомогою
-параметра `API_SESSION_TTL_HOURS`.
+### WebSocket чату
 
-Приклад запиту для оновлення профілю:
+`GET /api/chat/ws?token=<token>[&property_id=]`. Сервер надсилає
+`{"type":"message","message":{...}}` і `{"type":"deleted","message_id":N}`
+для каналів, доступних користувачу. Клієнт може надсилати `ping`, відповідь -
+`{"type":"pong"}`. Пропущене після перепідключення довантажується через REST.
 
-```http
-PATCH /me/profile
-Authorization: Bearer <access_token>
-Content-Type: application/json
+## Адміністрування
 
-{"first_name": "Ім’я", "last_name": "Прізвище", "email": "user@example.com"}
-```
+| `GET/POST /admin/organizations` | організації (створює суперадмін) |
+| --- | --- |
+| `GET/POST /admin/properties` | резиденції |
+| `GET/POST /admin/properties/{id}/staff`, `DELETE .../staff/{assignment_id}` | команда; комендант може додавати й прибирати техніків |
+| `GET /admin/properties/{id}/audit` | журнал дій |
 
-Створення кімнати:
+## Службові
 
-```http
-POST /rooms
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{"room_number": "201", "floor": 2, "capacity": 4, "is_available": true}
-```
-
-Успішна відповідь: `201 {"room_id": 12}`.
-
-Перегляд кімнат підтримує пагінацію зі стандартним `limit=50` (максимум 100)
-та `offset=0`:
-
-```http
-GET /rooms?limit=20&offset=40
-Authorization: Bearer <access_token>
-```
-
-Відповідь залишається списком кімнат; пагінація застосовується до кімнат до
-приєднання місць, тому їхні місця не розділяються між сторінками.
-
-Перегляд паркомісць також підтримує `limit` (типово 50, максимум 100) та
-`offset` (типово 0):
-
-```http
-GET /parking?limit=20&offset=40
-Authorization: Bearer <access_token>
-```
-
-Відповідь залишається списком паркомісць.
-
-Для `GET /residencies` і `GET /requests` типовий розмір сторінки — 50 записів
-(`limit` від 1 до 100), а `offset` — 0 або більше. Наприклад, друга сторінка
-з 20 записів запитується з `limit=20&offset=20`.
-
-```http
-GET /residencies?history=true&limit=20&offset=20
-Authorization: Bearer <access_token>
-```
-
-```http
-GET /requests?limit=20&offset=20
-Authorization: Bearer <access_token>
-```
-
-Обидва маршрути повертають список. У кожному рядку `total_count` показує
-загальну кількість доступних записів після фільтрації, до поділу на сторінки.
-Історія звернень додається лише до звернень на запитаній сторінці.
-
-Поселення мешканця:
-
-```http
-POST /residencies
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{"student_id": 8, "place_id": 21, "reason": "Початкове поселення"}
-```
-
-Успішна відповідь: `201 {"residency_id": 34}`.
-
-Створення ремонтного звернення:
-
-```http
-POST /requests
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{"category": "Сантехніка", "description": "Протікає кран у кімнаті"}
-```
-
-Успішна відповідь: `201 {"request_id": 42}`. Звернення створюється для кімнати
-та гуртожитку, де зараз проживає автор, і отримує початковий статус із
-`request_statuses`. Створювати звернення можуть лише мешканці, заселені в
-кімнату. Початковий статус та категорії потрібно ініціалізувати командою
-`python seed_reference_data.py`.
-
-Адміністратор може видалити звернення:
-
-```http
-DELETE /requests/42
-Authorization: Bearer <access_token>
-```
-
-Успішна відповідь: `204 No Content`.
-
-Створення вакансії:
-
-```http
-POST /admin/vacancies
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{"company_name": "Example", "job_name": "Assistant"}
-```
-
-Успішна відповідь: `201 {"vacancy_id": 12}`. Мешканець подає заявку запитом
-`POST /vacancies/12/applications`; успішна відповідь -
-`201 {"application_id": 34}`. Мешканець не може подати повторну заявку на ту
-саму вакансію: обмеження унікальності PostgreSQL поверне `409 Conflict`.
-
-Адміністратор може змінити лише назву компанії, лише назву посади або обидва
-поля через `PATCH /admin/vacancies/{vacancy_id}`. Успішна відповідь —
-`204 No Content`:
-
-```http
-PATCH /admin/vacancies/12
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{"job_name": "Старший помічник"}
-```
-
-Для видалення вакансії адміністратор надсилає
-`DELETE /admin/vacancies/{vacancy_id}`. Успішна відповідь —
-`204 No Content`. Видалення вакансії каскадно видаляє всі її заявки згідно
-з зовнішнім ключем PostgreSQL, тому ця дія незворотна для цих записів.
-
-## Доступ до бази даних
-
-Моделі Peewee з `backend/models.py` відповідають схемі PostgreSQL. Для
-стандартних операцій CRUD використовуються запити Peewee; міграції та складні
-аналітичні запити з CTE й віконними функціями залишаються параметризованим SQL.
-
-`psycopg2-binary` використовується як драйвер PostgreSQL для Peewee. Код
-застосунку більше не створює напряму підключень або курсорів psycopg2.
-
-Під час застосування міграцій `005_remove_announcements.sql` видаляє таблицю
-оголошень разом з усіма її даними.
-
-ERD, описи таблиць, обмежень та індексів, а також поведінку транзакцій і
-видалення наведено в [schema.md](./schema.md). SQL і приклади адміністративної
-аналітики описано в [queries.md](./queries.md).
+`GET /health/live`, `GET /health/ready` (перевіряє базу).
