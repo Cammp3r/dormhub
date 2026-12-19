@@ -1,44 +1,63 @@
+"""FastAPI-застосунок: підключення модулів, обробка помилок, перевірки готовності."""
 import logging
 from contextlib import asynccontextmanager
 
+import psycopg2
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from peewee import DatabaseError
 
-from backend import repository
-from backend.database import initialize_database
-from backend.routes import (
+import migrate
+from backend import database as db
+from backend.config import settings
+from backend.modules import (
+    admin,
+    applications,
     auth,
+    catalog,
+    chat,
     community,
-    residents,
-    residencies,
-    rooms,
-    users,
-    vacancies,
+    dashboard,
+    living,
+    maintenance,
+    me,
+    media,
+    safety,
+    staff_housing,
 )
-from migrate import run as run_migrations
 
-
-logger = logging.getLogger("dormhub.api")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("gurtom.api")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
-        initialize_database()
-        run_migrations()
-        repository.check_database_connection()
-    except DatabaseError as error:
+        db.init_pool()
+        migrate.run()
+        db.check_connection()
+    except psycopg2.Error as error:
         logger.exception("API startup database check failed")
         raise RuntimeError("API cannot start because PostgreSQL is unavailable") from error
     yield
+    db.close_pool()
 
 
 app = FastAPI(
-    title="DormHub API",
-    version="1.0.0",
-    description="REST API for DormHub desktop client.",
+    title=f"{settings.app_name} API",
+    version="2.0.0",
+    description="REST API застосунку для життя в студентських гуртожитках і резиденціях.",
     lifespan=lifespan,
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -52,66 +71,42 @@ async def permission_error_handler(request: Request, error: PermissionError):
     return JSONResponse(status_code=403, content={"detail": str(error)})
 
 
-@app.exception_handler(RuntimeError)
-async def runtime_error_handler(request: Request, error: RuntimeError):
-    logger.error(
-        "DormHub API operation failed",
-        exc_info=(type(error), error, error.__traceback__),
-    )
-    return JSONResponse(
-        status_code=503,
-        content={"detail": "Backend operation failed. Check API and database logs."},
-    )
+PG_ERRORS = {
+    "23505": (409, "Такий запис уже існує."),
+    "23P01": (409, "Цей час або ресурс уже зайнятий."),
+    "23503": (422, "Пов'язаний запис не знайдено або він використовується."),
+    "23514": (422, "Дані не пройшли перевірку бази даних."),
+    "22P02": (422, "Некоректний формат даних."),
+    "22007": (422, "Некоректна дата або час."),
+    "22008": (422, "Некоректна дата або час."),
+}
 
 
-def _postgres_error_code(error):
-    current = error
-    while current is not None:
-        code = getattr(current, "sqlstate", None) or getattr(current, "pgcode", None)
-        if code:
-            return code
-        current = current.__cause__ or current.__context__
-    return None
-
-
-@app.exception_handler(DatabaseError)
-async def database_error_handler(request: Request, error: DatabaseError):
-    logger.exception("PostgreSQL operation failed")
-    code = _postgres_error_code(error)
-    if code == "23505":
-        status_code = 409
-        detail = "A record with the same unique value already exists."
-    elif code in {"23503", "23514"}:
-        status_code = 422
-        detail = "The database rejected the supplied data."
+@app.exception_handler(psycopg2.Error)
+async def database_error_handler(request: Request, error: psycopg2.Error):
+    status_code, detail = PG_ERRORS.get(error.pgcode or "", (503, "База даних тимчасово недоступна."))
+    if status_code == 503:
+        logger.exception("PostgreSQL operation failed")
     else:
-        status_code = 503
-        detail = "PostgreSQL is unavailable or rejected the operation."
+        logger.info("PostgreSQL rejected data: %s", error.pgerror)
     return JSONResponse(status_code=status_code, content={"detail": detail})
 
 
-@app.get("/health/live", tags=["health"])
+@app.get("/api/health/live", tags=["health"])
 def liveness():
     return {"status": "ok"}
 
 
-@app.get("/health/ready", tags=["health"])
+@app.get("/api/health/ready", tags=["health"])
 def readiness():
     try:
-        repository.check_database_connection()
-    except (RuntimeError, DatabaseError):
+        db.check_connection()
+    except psycopg2.Error:
         logger.exception("Readiness database check failed")
-        return JSONResponse(
-            status_code=503,
-            content={"status": "not_ready", "detail": "PostgreSQL is unavailable"},
-        )
+        return JSONResponse(status_code=503, content={"status": "not_ready"})
     return {"status": "ready", "database": "connected"}
 
 
-app.include_router(auth.router)
-app.include_router(users.router)
-app.include_router(residents.router)
-app.include_router(rooms.router)
-app.include_router(residencies.router)
-app.include_router(community.router)
-app.include_router(vacancies.router)
+for module in (auth, me, media, catalog, applications, staff_housing, maintenance, community,
+               chat, living, safety, dashboard, admin):
+    app.include_router(module.router)
