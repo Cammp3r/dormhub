@@ -240,7 +240,5 @@ UI відповідає за відображення й введення дан
 `psycopg2-binary` залишається PostgreSQL-драйвером, який використовує Peewee,
 але прикладний код більше не викликає psycopg2 напряму.
 
-Контракти HTTP описані в [`docs/api.md`](docs/api.md).
-
-Кожен з команди працює у своїй папці `module_*` і у своєму розділі `repository.py`,
-тому конфліктів у Git майже не буде.
+Контракти HTTP описані в [`docs/api.md`](docs/api.md), план розвитку —
+у [`docs/roadmap-unite.md`](docs/roadmap-unite.md).
