@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "@fontsource-variable/onest";
+@import "@fontsource/unbounded/500.css";
+@import "@fontsource/unbounded/600.css";
+
+/*
+  «Гуртом»: теплий, спокійний, «домашній» інтерфейс.
+  Глибокий зелений (довіра, дім) + бурштин (світло у вікні) на теплому папері.
+*/
+@theme {
+  --font-sans: "Onest Variable", system-ui, sans-serif;
+  --font-display: "Unbounded", "Onest Variable", sans-serif;
+
+  --color-paper: #f7f5f0;
+  --color-card: #ffffff;
+  --color-line: #e6e1d6;
+  --color-line-strong: #d4cdbf;
+  --color-ink: #1d2422;
+  --color-ink-soft: #4b5552;
+  --color-muted: #7a827f;
+
+  --color-pine-50: #eef4f1;
+  --color-pine-100: #d7e6df;
+  --color-pine-200: #b0cdc0;
+  --color-pine-500: #3f7766;
+  --color-pine-600: #2f5d50;
+  --color-pine-700: #254a40;
+  --color-pine-800: #1c3831;
+
+  --color-amber-50: #fdf5e6;
+  --color-amber-100: #fae6bf;
+  --color-amber-400: #eeb453;
+  --color-amber-500: #e9a23b;
+  --color-amber-700: #a86a12;
+
+  --color-danger: #b4432f;
+  --color-danger-50: #fbece8;
+  --color-ok: #2f7a4f;
+  --color-ok-50: #e8f4ec;
+  --color-info: #2d5f8a;
+  --color-info-50: #e8f0f7;
+
+  --radius-card: 14px;
+  --shadow-card: 0 1px 2px rgb(29 36 34 / 0.05);
+  --shadow-pop: 0 10px 30px -10px rgb(29 36 34 / 0.25);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-feature-settings: "ss01";
+  }
+  h1, h2, h3 {
+    @apply text-ink;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-pine-500);
+    outline-offset: 2px;
+  }
+  input, textarea, select, button {
+    font: inherit;
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
